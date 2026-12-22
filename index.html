@@ -207,7 +207,7 @@ function conector(){
   'card-back-section':async t=>{
    const c=await t.card('id','name','labels'),i=lerCartao(c);if(i.suspenso||i.modelo)return null;
    return{title:'Tempo do fechamento',icon:ICONE,content:{type:'iframe',url:url(t,'cartao'),height:190}}},
-  'card-badges':()=>[{dynamic:async t=>{
+  'card-badges':async c=>!await c.get('card','shared',K)?[]:[{dynamic:async t=>{
     const d=await t.get('card','shared',K);if(!d||!d.v||d.i==null)return{refresh:60};
     const e=Core.estado(d),n=agora(),longa=d.o.some(x=>n-x[2]>LIMITE_H*3600);
     return{refresh:60,text:(longa?'⚠ ':'')+{A:'▶ ',P:'⏸ ',I:'⛔ ',F:'✔ '}[e]+hm(Core.total(d,n)),color:longa?'red':{A:'green',P:null,I:'orange',F:'blue'}[e]}}}],
@@ -219,7 +219,7 @@ const ICONE='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.
 /* ===== Tela do cartão ===== */
 async function telaCartao(){
  const t=window.TrelloPowerUp.iframe(),app=document.getElementById('app');app.id='cartao';
- let d,mem,card,info,aba=null,erro='',ocup=false,etapa=null,equipe=[];
+ let tam=0,d,mem,card,info,aba=null,erro='',ocup=false,etapa=null,equipe=[];
  const pode=()=>{const c=t.getContext();return!c.permissions||c.permissions.card==='write'};
  const carregar=async()=>{[d,mem,card]=await Promise.all([lerD(t),eu(t),t.card('id','name','labels')]);info=lerCartao(card);if(!d.c&&info.comp)d.c=info.comp};
  const fazer=async(fn,fim)=>{if(ocup)return;ocup=true;erro='';pintar();
@@ -260,14 +260,16 @@ async function telaCartao(){
    }
   }
   if(aba&&!pode()&&aba.tipo==='hist')out.push(historico());
-  app.replaceChildren(...out.filter(Boolean));t.sizeTo('#cartao').catch(()=>{});
+  app.replaceChildren(...out.filter(Boolean));ajustar();
  }
+ const ajustar=()=>{const f=()=>t.sizeTo('#cartao').catch(()=>{});f();clearTimeout(tam);tam=setTimeout(f,350)};
  const trocar=et=>fazer(()=>gravar(t,null,x=>{const a=agora();Core.pausar(x,mem.id,a);Core.iniciar(x,mem,et,a)}));
  const pausar=(m,longa)=>{if(longa){aba={tipo:'longa',m};return pintar()}fazer(()=>gravar(t,null,x=>Core.pausar(x,mem.id,agora())),limpaAtivo)};
  const abrirAjuste=async()=>{try{const b=await t.board('members');equipe=(b.members||[]).map(m=>{const n=(m.fullName||m.username||'').trim().split(/\s+/);return{id:m.id,nome:n.length>1?n[0]+' '+n[n.length-1]:n[0]}})}catch(e){equipe=[]}if(!equipe.some(x=>x.id===mem.id))equipe.unshift(mem);aba={tipo:'aj'};pintar()};
  const voltar=()=>btn('Voltar',()=>{aba=null;erro='';pintar()});
  // ações que mantêm o formulário aberto quando a validação falha
- const enviar=async(fn,fim)=>{const a=aba;await fazer(fn,fim);if(erro){aba=a;pintar()}};
+ const campos=()=>[...app.querySelectorAll('.panel input,.panel select')];
+ const enviar=async(fn,fim)=>{const a=aba,v=campos().map(x=>x.value);await fazer(fn,fim);if(erro){aba=a;pintar();campos().forEach((x,i)=>{if(v[i]!=null)x.value=v[i]})}};
  function formulario(n,minha){
   const T=aba.tipo;
   if(T==='hist')return historico();
