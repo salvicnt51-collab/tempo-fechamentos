@@ -39,6 +39,7 @@ label>select,label>input,label>textarea{margin-top:3px;font-size:14px;font-weigh
 .trio{display:flex;gap:20px;flex-wrap:wrap;margin:4px 0 10px}
 .trio b{display:block;font-size:15px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.res{border-left:3px solid var(--line);padding-left:10px;display:grid;gap:4px}
 .panel{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;display:grid;gap:8px}
 /* tabelas */
 table{border-collapse:collapse;width:100%;font-size:13px}
@@ -91,17 +92,35 @@ const ETAPAS=[
  ['RES','Análise das contas de resultado',''],['BOO','Preenchimento do Book de Conciliação',''],
  ['REV','Revisão técnica',''],['RET','Correções e retrabalho',''],
  ['DEM','Emissão das demonstrações contábeis',''],['OUT','Outras atividades do fechamento','']];
+// [código, nome, área envolvida, providência mais comum]
 const MOTIVOS=[
- ['DOC','Falta de documentação','Cliente'],['CLI','Aguardando retorno do cliente','Cliente'],
- ['FIS','Aguardando Departamento Fiscal','Departamento Fiscal'],['DP','Aguardando Departamento Pessoal','Departamento Pessoal'],
- ['INT','Problemas de integração','Sistemas e integrações'],['SIS','Problemas nos sistemas','Sistemas e integrações'],
- ['REV','Aguardando revisão','Coordenação contábil'],['OUT','Outros impedimentos','Contábil']];
-const AREAS=['Cliente','Departamento Fiscal','Departamento Pessoal','Sistemas e integrações','Coordenação contábil','Contábil','Outra área'];
+ ['DOC','Aguardando documentação do cliente','Cliente','REC'],['EXT','Aguardando extratos bancários','Cliente','REC'],
+ ['CLI','Aguardando esclarecimentos do cliente','Cliente','REC'],['FIS','Aguardando Departamento Fiscal','Departamento Fiscal','DEP'],
+ ['DP','Aguardando Departamento Pessoal','Departamento Pessoal','DEP'],['FIN','Aguardando Departamento Financeiro','Departamento Financeiro','DEP'],
+ ['LEG','Aguardando Departamento de Legalização','Departamento de Legalização','DEP'],['INT','Aguardando integração contábil','Sistemas e integrações','SUP'],
+ ['DOM','Problemas no Domínio','Sistemas e integrações','SUP'],['SIE','Problemas no SIEG','Sistemas e integrações','SUP'],
+ ['ACE','Problemas no Acessórias','Sistemas e integrações','SUP'],['DIV','Divergências contábeis','Contábil','COR'],
+ ['REV','Aguardando revisão técnica','Coordenação contábil','APR'],['APR','Aguardando aprovação da coordenação','Coordenação contábil','APR'],
+ ['OUT','Outros impedimentos','Contábil','OUT']];
+const MOTIVO_ANTIGO=['SIS','Problemas nos sistemas','Sistemas e integrações','SUP']; // só para ler registros anteriores
+const AREAS=['Cliente','Departamento Fiscal','Departamento Pessoal','Departamento Financeiro','Departamento de Legalização','Sistemas e integrações','Coordenação contábil','Contábil','Outra área'];
+const PROVIDENCIAS=[['REC','Documento ou informação recebida'],['DEP','Departamento concluiu a entrega'],['COR','Divergência corrigida'],['SUP','Sistema normalizado ou suporte acionado'],['APR','Revisão ou aprovação concluída'],['CAN','Deixou de ser necessário'],['OUT','Outra providência']];
+// a natureza separa informação nova de correção: nenhuma origem aponta erro de uma pessoa
+const ORIGENS=[['CLA','Erro de classificação contábil','Processo interno'],['INT','Erro de integração','Sistemas'],['LAN','Lançamentos incorretos','Processo interno'],
+ ['DOC','Documentação incompleta','Informação externa'],['POS','Documentação recebida posteriormente','Informação externa'],['CON','Divergências na conciliação','Processo interno'],
+ ['CLI','Alterações solicitadas pelo cliente','Informação externa'],['REV','Ajustes solicitados pela revisão','Processo interno'],['AUT','Falhas de automação','Sistemas'],
+ ['REA','Reabertura de fechamento','A analisar'],['OUT','Outros motivos','A analisar']];
+const PAUSAS=[['INT','Intervalo'],['EXP','Fim do expediente'],['OUT','Outra atividade']];
+// limites iniciais dos alertas; a coordenação altera no painel e o quadro guarda
+const LIMITES={imp:48,prazo:3,lead:10,rec:3,cron:5,ret:15};
 const REGIMES=['Lucro Real','Lucro Presumido','Simples Nacional','Imune/Isenta','MEI','Holding','Carnê Leão','Domésticas CEI'];
-const SUSPENSO='Serviços suspensos', LIMITE_H=5, LIMITE_DADOS=3900, BASE=1767225600;
+const SUSPENSO='Serviços suspensos', LIMITE_DADOS=3900, BASE=1767225600;
 const SUG_E={DOC:'Solicitação padronizada e antecipada dos documentos, com lista única por cliente',IMP:'Importação de extratos por arquivo, sem digitação',INT:'Calendário de integração acordado com Fiscal e Departamento Pessoal',CLA:'Regras de classificação por histórico, sugeridas por IA e revisadas pelo analista',BAN:'Conciliação bancária automática por data, valor e documento',CFO:'Cruzamento automático de notas, baixas e razão',TRI:'Cruzamento automático entre guias, comprovantes e razão',PAT:'Modelos de composição de saldo e cálculo automático de depreciação e mútuos',RES:'Relatório automático de variações por conta',BOO:'Preenchimento automatizado do Book de Conciliação',REV:'Checklist de pré-revisão antes do envio à coordenação',RET:'Classificar as causas das correções e atualizar o procedimento correspondente',DEM:'Emissão padronizada e em lote das demonstrações',OUT:'Detalhar as atividades registradas aqui e avaliar uma etapa própria'};
-const SUG_M={DOC:'Cobrança antecipada e lista padrão de documentos por cliente',CLI:'Prazo de retorno combinado e modelo único de solicitação',FIS:'Data de entrega acordada com o Departamento Fiscal',DP:'Data de entrega acordada com o Departamento Pessoal',INT:'Registro das falhas de integração e correção dos cadastros de origem',SIS:'Registro de chamados e rotina alternativa para indisponibilidade',REV:'Janela fixa de revisão e fila por prioridade',OUT:'Detalhar os motivos e avaliar a criação de uma categoria'};
-const E=Object.fromEntries(ETAPAS.map(e=>[e[0],e])), M=Object.fromEntries(MOTIVOS.map(e=>[e[0],e]));
+const SUG_M={DOC:'Cobrança antecipada e lista padrão de documentos por cliente',EXT:'Acesso de consulta ou envio automático dos extratos',CLI:'Prazo de retorno combinado e modelo único de solicitação',FIS:'Data de entrega acordada com o Departamento Fiscal',DP:'Data de entrega acordada com o Departamento Pessoal',FIN:'Data de entrega acordada com o Departamento Financeiro',LEG:'Fluxo de aviso das alterações cadastrais e societárias',INT:'Registro das falhas de integração e correção dos cadastros de origem',DOM:'Registro de chamados e rotina alternativa para indisponibilidade',SIE:'Registro de chamados e rotina alternativa para indisponibilidade',ACE:'Registro de chamados e rotina alternativa para indisponibilidade',SIS:'Registro de chamados e rotina alternativa para indisponibilidade',DIV:'Conciliação durante o mês, e não só no fechamento',REV:'Janela fixa de revisão e fila por prioridade',APR:'Critérios de aprovação por risco, com prazo de resposta',OUT:'Detalhar os motivos e avaliar a criação de uma categoria'};
+const SUG_R={CLA:'Regras de classificação documentadas e revisão das contas mais corrigidas',INT:'Validação da integração antes de iniciar o fechamento',LAN:'Conferência automática de duplicidades e contas invertidas',DOC:'Bloquear o início sem a lista mínima de documentos',POS:'Data de corte para documentos e regra para os atrasados',CON:'Conciliação ao longo do mês',CLI:'Validação prévia dos critérios com o cliente',REV:'Checklist de pré-revisão com os apontamentos mais comuns',AUT:'Registro das falhas e teste da automação corrigida',REA:'Investigar o motivo de cada reabertura',OUT:'Detalhar os motivos e avaliar a criação de uma categoria'};
+const E=Object.fromEntries(ETAPAS.map(e=>[e[0],e])), M=Object.fromEntries([...MOTIVOS,MOTIVO_ANTIGO].map(e=>[e[0],e])), O=Object.fromEntries(ORIGENS.map(e=>[e[0],e]));
+const nomeDe=(L,c)=>(L.find(x=>x[0]===c)||[])[1]||'';
+const origem=c=>O[c]?O[c][1]:'Origem não informada';
 
 /* ===== Utilidades ===== */
 const h=(tag,at,...kids)=>{const e=document.createElement(tag);for(const k in at||{}){const v=at[k];if(v==null||v===false)continue;if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='class')e.className=v;else if(k==='value')e.value=v;else if(k==='checked')e.checked=v;else e.setAttribute(k,v===true?'':v)}for(const c of kids.flat(9))if(c!=null&&c!==false)e.append(c.nodeType?c:String(c));return e};
@@ -115,60 +134,72 @@ const dias=s=>s==null?'-':s<86400?hm(s):(s/86400).toLocaleString('pt-BR',{maximu
 const pct=x=>isFinite(x)?(x*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'-';
 const soma=a=>a.reduce((x,y)=>x+y,0), media=a=>a.length?soma(a)/a.length:0;
 const mediana=a=>{if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+// tempo coberto por pelo menos um intervalo: ocorrências simultâneas contam uma vez só
+const uniao=iv=>{let t=0,f=-Infinity;for(const[a,b]of[...iv].sort((x,y)=>x[0]-y[0])){if(b>f){t+=b-Math.max(a,f);f=b}}return t};
 const compKey=c=>{const m=/^(\d\d)\/(\d{4})$/.exec(c||'');return m?m[2]+m[1]:'999999'};
 const compOk=c=>/^(0[1-9]|1[0-2])\/20\d\d$/.test(c||'');
 
 /* ===== Regras do registro (sem interface) =====
- d.c competência · d.u [[idMembro,nome]] · d.s sessões [u,etapa,início,duração,nº] · d.o sessões abertas [u,etapa,início]
- d.w esperas [motivo,área,início,duração,u,obs] · d.wo espera aberta [motivo,área,início,u,obs]
- d.m ajustes [u,etapa,minutos,quando,autor,justificativa] · d.i início · d.f fim · d.r reaberturas [quando,u,justificativa] · d.p últimas operações */
+ d.c competência · d.u [[idMembro,nome]] · d.s sessões [u,etapa,início,duração,nº,pausa,origem,etapa afetada] · d.o sessões abertas [u,etapa,início,origem,etapa afetada]
+ d.w impedimentos resolvidos [motivo,área,início,duração,u,obs,etapa,providência,complemento,u que resolveu] · d.wa em aberto [motivo,área,início,u,obs,etapa]
+ d.m ajustes [u,etapa,minutos,quando,autor,justificativa,origem,etapa afetada] · d.i início · d.f fim · d.r reaberturas [quando,u,justificativa] · d.p últimas operações
+ d.wo é o formato antigo, de um impedimento só; normalizar() converte sem perder o registro. Retrabalho é a etapa RET com origem e etapa afetada. */
+const normalizar=d=>{if(!d.wa)d.wa=[];if(d.wo){d.wa.push(d.wo);d.wo=null}return d};
+const TIPOS={EXE:'Execução',REV:'Revisão técnica',RET:'Retrabalho'}, tipoDe=e=>e==='REV'||e==='RET'?e:'EXE';
 const Core={
- novo:()=>({v:1,c:'',u:[],s:[],o:[],w:[],wo:null,m:[],i:null,f:null,r:[],p:[]}),
- estado:d=>!d||d.i==null?'N':d.f!=null?'F':d.o.length?'A':d.wo?'I':'P',
+ novo:()=>({v:1,c:'',u:[],s:[],o:[],w:[],wa:[],m:[],i:null,f:null,r:[],p:[]}),
+ estado:d=>!d||d.i==null?'N':d.f!=null?'F':d.o.length?'A':d.wa.length?'I':'P',
  uidx(d,m){let i=d.u.findIndex(x=>x[0]===m.id);if(i<0){d.u.push([m.id,m.nome]);i=d.u.length-1}else d.u[i][1]=m.nome;return i},
  aberta:(d,id)=>d.o.find(x=>d.u[x[0]][0]===id),
- iniciar(d,m,et,t){
-  if(!E[et])throw Error('Escolha a etapa.');
+ valida(et,org,af){if(!E[et])throw Error('Escolha a etapa.');if(et==='RET'){if(!O[org])throw Error('Escolha a origem do retrabalho.');if(!E[af]||tipoDe(af)!=='EXE')throw Error('Escolha a etapa afetada.')}},
+ iniciar(d,m,et,t,org,af){
+  Core.valida(et,org,af);
   if(d.f!=null)throw Error('O fechamento está finalizado. Use Reabrir.');
   if(!compOk(d.c))throw Error('Informe a competência no formato MM/AAAA.');
   if(Core.aberta(d,m.id))throw Error('Você já tem um cronômetro ativo neste cartão.');
-  if(d.wo)Core.liberar(d,t);
   if(d.i==null)d.i=t;
-  d.o.push([Core.uidx(d,m),et,t]);},
+  d.o.push([Core.uidx(d,m),et,t,...(et==='RET'?[org,af]:[])]);},
  pausar(d,id,t,dur){
   const x=Core.aberta(d,id);if(!x)throw Error('Não há cronômetro seu ativo neste cartão.');
   d.o.splice(d.o.indexOf(x),1);const real=Math.max(0,t-x[2]);
   const usar=dur==null?real:Math.min(real,Math.max(0,dur));
-  if(usar>0)d.s.push([x[0],x[1],x[2],usar,1]);return x;},
+  if(usar>0)d.s.push([x[0],x[1],x[2],usar,1,...(x[3]?['',x[3],x[4]]:[])]);return x;},
+ motivoPausa(d,id,cod){const L=d.s.filter(x=>d.u[x[0]][0]===id&&x[4]===1).sort((a,b)=>b[2]-a[2]);if(L[0])L[0][5]=cod},
  pararTodos(d,t){for(const x of [...d.o])Core.pausar(d,d.u[x[0]][0],t)},
- impedir(d,m,mot,area,obs,t){
+ impedir(d,m,mot,area,obs,t,et){
   if(!M[mot])throw Error('Escolha o motivo do impedimento.');
   if(d.f!=null)throw Error('O fechamento está finalizado. Use Reabrir.');
-  if(d.wo)throw Error('Já existe um impedimento em aberto.');
-  if(mot==='OUT'&&(obs||'').trim().length<5)throw Error('Descreva o impedimento.');
+  obs=(obs||'').trim().slice(0,120);
+  if(mot==='OUT'&&obs.length<5)throw Error('Descreva o impedimento.');
+  if(mot!=='OUT'&&d.wa.some(x=>x[0]===mot&&x[1]===area))throw Error('Já existe um impedimento em aberto com este motivo e esta área.');
   if(!compOk(d.c))throw Error('Informe a competência no formato MM/AAAA.');
-  Core.pararTodos(d,t);if(d.i==null)d.i=t;
-  d.wo=[mot,area||M[mot][2],t,Core.uidx(d,m),(obs||'').trim().slice(0,120)];},
- liberar(d,t){const w=d.wo;if(!w)throw Error('Não há impedimento em aberto.');d.w.push([w[0],w[1],w[2],Math.max(0,t-w[2]),w[3],w[4]]);d.wo=null},
- finalizar(d,t){if(d.i==null)throw Error('O fechamento ainda não foi iniciado.');if(d.f!=null)throw Error('Já finalizado.');Core.pararTodos(d,t);if(d.wo)Core.liberar(d,t);d.f=t},
+  if(d.i==null)d.i=t;
+  d.wa.push([mot,area||M[mot][2],t,Core.uidx(d,m),obs,E[et]?et:'']);},
+ resolver(d,m,chave,prov,txt,t){
+  const w=d.wa.find(x=>x[0]+x[2]===chave);if(!w)throw Error('Este impedimento já foi resolvido.');
+  txt=(txt||'').trim().slice(0,120);
+  if(!nomeDe(PROVIDENCIAS,prov))throw Error('Escolha a providência adotada.');
+  if(prov==='OUT'&&txt.length<5)throw Error('Descreva a providência adotada.');
+  d.wa.splice(d.wa.indexOf(w),1);d.w.push([w[0],w[1],w[2],Math.max(0,t-w[2]),w[3],w[4],w[5]||'',prov,txt,Core.uidx(d,m)]);},
+ finalizar(d,t){if(d.i==null)throw Error('O fechamento ainda não foi iniciado.');if(d.f!=null)throw Error('Já finalizado.');if(d.wa.length)throw Error('Resolva os impedimentos em aberto antes de finalizar.');Core.pararTodos(d,t);d.f=t},
  reabrir(d,m,just,t){if(d.f==null)throw Error('O fechamento não está finalizado.');if((just||'').trim().length<10)throw Error('Escreva a justificativa (mínimo de 10 caracteres).');d.r.push([t,Core.uidx(d,m),just.trim().slice(0,120)]);d.f=null},
- ajustar(d,alvo,et,min,just,autor,t){
-  if(!E[et])throw Error('Escolha a etapa.');
+ ajustar(d,alvo,et,min,just,autor,t,org,af){
+  Core.valida(et,org,af);
   if(!Number.isInteger(min)||!min||Math.abs(min)>6000)throw Error('Informe os minutos, positivos ou negativos, sem zero.');
   if((just||'').trim().length<10)throw Error('Escreva a justificativa (mínimo de 10 caracteres).');
   if(!compOk(d.c))throw Error('Informe a competência no formato MM/AAAA.');
   const a=Core.uidx(d,alvo),b=Core.uidx(d,autor);
   if(min<0&&soma(Core.trab(d,t).filter(x=>x.u===a&&x.e===et).map(x=>x.s))+min*60<0)throw Error('O ajuste deixaria o tempo dessa etapa negativo.');
   if(d.i==null)d.i=t;
-  d.m.push([a,et,min,t,b,just.trim().slice(0,120)]);},
- trab(d,t){return[...d.s.map(x=>({u:x[0],e:x[1],s:x[3],i:x[2],n:x[4]})),...d.o.map(x=>({u:x[0],e:x[1],s:Math.max(0,t-x[2]),i:x[2],ab:1})),...d.m.map(x=>({u:x[0],e:x[1],s:x[2]*60,i:x[3],por:x[4],j:x[5]}))]},
+  d.m.push([a,et,min,t,b,just.trim().slice(0,120),...(et==='RET'?[org,af]:[])]);},
+ trab(d,t){return[...d.s.map(x=>({u:x[0],e:x[1],s:x[3],i:x[2],n:x[4],pa:x[5],org:x[6],af:x[7]})),...d.o.map(x=>({u:x[0],e:x[1],s:Math.max(0,t-x[2]),i:x[2],ab:1,org:x[3],af:x[4]})),...d.m.map(x=>({u:x[0],e:x[1],s:x[2]*60,i:x[3],por:x[4],j:x[5],org:x[6],af:x[7]}))]},
  total:(d,t)=>soma(Core.trab(d,t).map(x=>x.s)),
- espera:(d,t)=>soma(d.w.map(x=>x[3]))+(d.wo?Math.max(0,t-d.wo[2]):0),
+ espera:(d,t)=>uniao([...d.w.map(x=>[x[2],x[2]+x[3]]),...d.wa.map(x=>[x[2],t])]),
  lead:(d,t)=>d.i==null?null:(d.f!=null?d.f:t)-d.i,
  compactar(d){ // só quando o cartão se aproxima do limite do Trello: soma sessões do mesmo dia (ou mês), colaborador e etapa
   for(const f of[s=>dt(s).toDateString(),s=>dt(s).getMonth()+'/'+dt(s).getFullYear()]){
    if(JSON.stringify(d).length<=LIMITE_DADOS)return;
-   const m=new Map();for(const x of d.s){const k=x[0]+x[1]+f(x[2]),y=m.get(k);if(y){y[3]+=x[3];y[4]+=x[4];y[2]=Math.min(y[2],x[2])}else m.set(k,[...x])}
+   const m=new Map();for(const x of d.s){const k=[x[0],x[1],x[6]||'',x[7]||'',f(x[2])].join('|'),y=m.get(k);if(y){if(y[5]!==x[5]&&y.length>5)y[5]='';y[3]+=x[3];y[4]+=x[4];y[2]=Math.min(y[2],x[2])}else m.set(k,[...x])}
    d.s=[...m.values()];}
   if(JSON.stringify(d).length>LIMITE_DADOS)throw Error('O cartão atingiu o limite de registros do Trello. Exporte o histórico no painel antes de continuar.');}
 };
@@ -182,7 +213,8 @@ function lerCartao(c){
 
 /* ===== Acesso ao Trello ===== */
 const K='tempo',ATIVO='ativo';
-const lerD=async(t,id)=>{const d=await t.get(id||'card','shared',K);return d&&d.v?d:Core.novo()};
+const lerD=async(t,id)=>{const d=await t.get(id||'card','shared',K);return d&&d.v?normalizar(d):Core.novo()};
+const lerLim=async t=>{try{return{...LIMITES,...(await t.get('board','shared','limites')||{})}}catch(e){return{...LIMITES}}};
 async function gravar(t,id,fn){ // relê antes de gravar e confere depois, porque o Trello não trava gravações simultâneas
  const op=Math.random().toString(36).slice(2,7);
  for(let n=0;n<4;n++){
@@ -208,9 +240,9 @@ function conector(){
    const c=await t.card('id','name','labels'),i=lerCartao(c);if(i.suspenso||i.modelo)return null;
    return{title:'Tempo do fechamento',icon:ICONE,content:{type:'iframe',url:url(t,'cartao'),height:190}}},
   'card-badges':async c=>!await c.get('card','shared',K)?[]:[{dynamic:async t=>{
-    const d=await t.get('card','shared',K);if(!d||!d.v||d.i==null)return{refresh:60};
-    const e=Core.estado(d),n=agora(),longa=d.o.some(x=>n-x[2]>LIMITE_H*3600);
-    return{refresh:60,text:(longa?'⚠ ':'')+{A:'▶ ',P:'⏸ ',I:'⛔ ',F:'✔ '}[e]+hm(Core.total(d,n)),color:longa?'red':{A:'green',P:null,I:'orange',F:'blue'}[e]}}}],
+    const[d,L]=await Promise.all([lerD(t),lerLim(t)]);if(d.i==null)return{refresh:60};
+    const e=Core.estado(d),n=agora(),longa=d.o.some(x=>n-x[2]>L.cron*3600)||d.wa.some(x=>n-x[2]>L.imp*3600);
+    return{refresh:60,text:(longa?'⚠ ':'')+{A:'▶ ',P:'⏸ ',I:'⛔ ',F:'✔ '}[e]+hm(Core.total(d,n))+(d.wa.length?' · '+d.wa.length+(d.wa.length>1?' impedimentos':' impedimento'):''),color:longa?'red':{A:'green',P:null,I:'orange',F:'blue'}[e]}}}],
   'board-buttons':()=>[{icon:{dark:ICONE,light:ICONE},text:'Tempo dos fechamentos',callback:painel}]
  });
 }
@@ -219,43 +251,59 @@ const ICONE='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.
 /* ===== Tela do cartão ===== */
 async function telaCartao(){
  const t=window.TrelloPowerUp.iframe(),app=document.getElementById('app');app.id='cartao';
- let tam=0,d,mem,card,info,aba=null,erro='',ocup=false,etapa=null,equipe=[];
+ let tam=0,d,mem,card,info,aba=null,erro='',ocup=false,esc=null,equipe=[],lim=LIMITES;
  const pode=()=>{const c=t.getContext();return!c.permissions||c.permissions.card==='write'};
- const carregar=async()=>{[d,mem,card]=await Promise.all([lerD(t),eu(t),t.card('id','name','labels')]);info=lerCartao(card);if(!d.c&&info.comp)d.c=info.comp};
+ const carregar=async()=>{[d,mem,card,lim]=await Promise.all([lerD(t),eu(t),t.card('id','name','labels'),lerLim(t)]);info=lerCartao(card);if(!d.c&&info.comp)d.c=info.comp};
  const fazer=async(fn,fim)=>{if(ocup)return;ocup=true;erro='';pintar();
   try{await fn();if(fim)await fim();aba=null}catch(e){if(!e.troca)erro=e.message||'Não foi possível gravar. Tente de novo.'}
   await carregar();ocup=false;pintar()};
  const comComp=x=>{if(!x.c)x.c=d.c};
  const limpaAtivo=async()=>{const a=await t.get('member','private',ATIVO);if(a&&a.id===card.id)await t.remove('member','private',ATIVO)};
- const iniciar=et=>fazer(async()=>{
-  const o=await outroAtivo(t,card.id,mem.id);
-  if(o){aba={tipo:'troca',o,et};throw{troca:true}}
-  await gravar(t,null,x=>{comComp(x);Core.iniciar(x,mem,et,agora())});
-  await t.set('member','private',ATIVO,{id:card.id,n:card.name.slice(0,80)});etapa=et});
+ // esc = o que o colaborador escolheu: {et, org, af}; antes = resoluções a gravar junto com a retomada
+ const iniciar=(x,antes)=>async()=>{
+  const ini=d=>{comComp(d);if(antes)antes(d);Core.iniciar(d,mem,x.et,agora(),x.org,x.af)},o=await outroAtivo(t,card.id,mem.id);
+  if(o){Core.valida(x.et,x.org,x.af);aba={tipo:'troca',o,ini};throw{troca:true}}
+  await gravar(t,null,ini);
+  await t.set('member','private',ATIVO,{id:card.id,n:card.name.slice(0,80)});esc=null};
  const btn=(tx,fn,pri)=>h('button',{class:pri?'pri':'',disabled:ocup,onclick:fn},tx);
- const selEt=v=>h('select',{'aria-label':'Etapa'},ETAPAS.map(e=>h('option',{value:e[0],selected:e[0]===v},e[1])));
+ const opc=(L,v,vazio)=>[vazio?h('option',{value:''},vazio):null,...L.map(e=>h('option',{value:e[0],selected:e[0]===v},e[1]))];
+ const EXEC=ETAPAS.filter(e=>tipoDe(e[0])==='EXE');
+ // tipo de tempo, etapa e, no retrabalho, origem; ao mudar chama fn com a escolha
+ function escolha(x,fn,rotulo){
+  const T=tipoDe(x.et),tp=h('select',{'aria-label':'Tipo de tempo'},opc(Object.entries(TIPOS),T)),et=T==='REV'?null:h('select',{'aria-label':'Etapa'},opc(EXEC,T==='RET'?x.af:x.et)),og=T==='RET'?h('select',{'aria-label':'Origem do retrabalho'},opc(ORIGENS,x.org,'Selecione')):null;
+  const ult=T==='RET'?x.af:T==='REV'?x.volta||'DOC':x.et;
+  tp.addEventListener('change',()=>fn(tp.value==='EXE'?{et:ult}:tp.value==='REV'?{et:'REV',volta:ult}:{et:'RET',af:ult,org:''}));
+  if(et)et.addEventListener('change',()=>fn(T==='RET'?{...x,af:et.value}:{et:et.value}));
+  if(og)og.addEventListener('change',()=>fn({...x,org:og.value}));
+  return[h('label',{},rotulo||'Tipo de tempo',tp),et?h('label',{},T==='RET'?'Etapa afetada':'Etapa',et):null,og?h('label',{},'Origem do retrabalho',og):null]}
+ const ultExec=()=>{const x=[...d.s].reverse().find(x=>tipoDe(x[1])==='EXE');return x?x[1]:'DOC'};
+ const deSessao=x=>({et:x[1],org:x[3],af:x[4],volta:ultExec()});
+ function sugestao(minha){
+  if(minha)return deSessao(minha);
+  const u=d.s[d.s.length-1];
+  if(d.r.length&&!d.s.some(x=>x[2]>d.r[d.r.length-1][0]))return{et:'RET',org:'REA',af:ultExec()};
+  return u?u[1]==='RET'?{et:'RET',org:u[6]||'',af:u[7]||'DOC'}:{et:u[1],volta:ultExec()}:{et:'DOC'}}
  function pintar(){
-  const n=agora(),e=Core.estado(d),minha=Core.aberta(d,mem.id),longa=minha&&n-minha[2]>LIMITE_H*3600;
-  const ult=etapa||(minha&&minha[1])||(d.r.length&&!d.s.some(x=>x[2]>d.r[d.r.length-1][0])?'RET':d.s.length?d.s[d.s.length-1][1]:'DOC');
+  const n=agora(),e=Core.estado(d),minha=Core.aberta(d,mem.id),longa=minha&&n-minha[2]>lim.cron*3600,x=esc||sugestao(minha);
   const nome={N:'Não iniciado',A:'Em andamento',P:'Pausado',I:'Impedido',F:'Finalizado'}[e];
   const out=[];
   out.push(h('div',{class:'top'},h('span',{class:'clock num',id:'clk'},hms(Core.total(d,n))),h('span',{class:'state '+({A:'on',I:'wait'}[e]||'')},nome),
-   d.o.length?h('span',{class:'muted'},d.o.map(x=>d.u[x[0]][1]+' em '+E[x[1]][1]).join('; ')):null,
-   d.wo?h('span',{class:'muted'},M[d.wo[0]][1]+' ('+d.wo[1]+'), desde '+dhm(d.wo[2])):null));
+   d.o.length?h('span',{class:'muted'},d.o.map(x=>d.u[x[0]][1]+' em '+(x[1]==='RET'&&x[4]?'Retrabalho de '+E[x[4]][1]:E[x[1]][1])).join('; ')):null));
   out.push(h('div',{class:'trio num'},[['Trabalhado',hm(Core.total(d,n))],['Em espera',hm(Core.espera(d,n))],['Lead time',dias(Core.lead(d,n))],['Competência',d.c||'não informada']].map(x=>h('span',{class:'muted'},x[0],h('b',{},x[1])))));
+  if(d.wa.length&&!(aba&&['retomar','resolver','fim'].includes(aba.tipo)))out.push(h('div',{class:'msg'},h('b',{},d.wa.length===1?'1 impedimento em aberto':d.wa.length+' impedimentos em aberto'),d.wa.map(w=>h('div',{},M[w[0]][1]+' ('+w[1]+'), há '+dias(n-w[2])+(n-w[2]>lim.imp*3600?', acima do limite de '+lim.imp+' horas':'')+(w[4]?'. '+w[4]:'')))));
   if(erro)out.push(h('div',{class:'msg err',role:'alert'},erro));
-  if(longa&&!aba)out.push(h('div',{class:'msg'},'Seu cronômetro está ligado há mais de '+LIMITE_H+' horas. Ao pausar, confirme o tempo efetivamente trabalhado.'));
+  if(longa&&!aba)out.push(h('div',{class:'msg'},'Seu cronômetro está ligado há mais de '+lim.cron+' horas. Ao pausar, confirme o tempo efetivamente trabalhado.'));
   if(!pode())out.push(h('p',{class:'muted'},'Você pode consultar, mas não registrar tempo neste cartão.'));
   else if(aba)out.push(formulario(n,minha));
   else{
    if(!d.c&&e==='N'){const i=h('input',{placeholder:'MM/AAAA',inputmode:'numeric',maxlength:7});out.push(h('div',{class:'row'},h('label',{},'Competência do fechamento',i),btn('Salvar competência',()=>fazer(()=>gravar(t,null,x=>{const v=i.value.trim();if(!compOk(v))throw Error('Informe a competência no formato MM/AAAA.');x.c=v})),true)))}
    else if(e==='F')out.push(h('div',{class:'acts'},btn('Reabrir',()=>{aba={tipo:'reabrir'};pintar()}),btn('Ajuste manual',abrirAjuste),btn('Histórico',()=>{aba={tipo:'hist'};pintar()})));
    else{
-    const s=selEt(ult);s.addEventListener('change',()=>{etapa=s.value;if(minha)trocar(s.value)});
-    out.push(h('div',{class:'row'},h('label',{},minha?'Etapa em andamento (troque aqui)':'Etapa',s),
-     minha?btn('Pausar',()=>pausar(minha,longa),true):btn(d.u.some((u,i)=>u[0]===mem.id&&d.s.some(x=>x[0]===i))?'Retomar':'Iniciar',()=>iniciar(s.value),true)));
-    out.push(h('div',{class:'acts'},
-     d.wo?btn('Encerrar impedimento',()=>fazer(()=>gravar(t,null,x=>Core.liberar(x,agora())))):btn('Registrar impedimento',()=>{aba={tipo:'imp'};pintar()}),
+    const falta=x.et==='RET'&&!O[x.org],mudar=y=>{esc=y;if(minha&&!(y.et==='RET'&&!O[y.org]))return trocar(y);pintar()};
+    out.push(h('div',{class:'row'},escolha(x,mudar,minha?'Tipo de tempo (troque aqui)':''),
+     minha?btn('Pausar',()=>pausar(minha,longa),true):btn(d.u.some((u,i)=>u[0]===mem.id&&d.s.some(x=>x[0]===i))?'Retomar':'Iniciar',()=>{if(d.wa.length&&!falta){aba={tipo:'retomar',x};return pintar()}fazer(iniciar(x))},true)));
+    if(falta)out.push(h('div',{class:'muted'},minha?'Escolha a origem para o tempo passar a contar como retrabalho.':'Escolha a origem do retrabalho antes de iniciar.'));
+    out.push(h('div',{class:'acts'},btn('Registrar impedimento',()=>{aba={tipo:'imp'};pintar()}),d.wa.length?btn('Resolver impedimento',()=>{aba={tipo:'resolver'};pintar()}):null,
      e!=='N'?btn('Finalizar',()=>{aba={tipo:'fim'};pintar()}):null,btn('Ajuste manual',abrirAjuste),btn('Histórico',()=>{aba={tipo:'hist'};pintar()})));
    }
   }
@@ -263,39 +311,55 @@ async function telaCartao(){
   app.replaceChildren(...out.filter(Boolean));ajustar();
  }
  const ajustar=()=>{const f=()=>t.sizeTo('#cartao').catch(()=>{});f();clearTimeout(tam);tam=setTimeout(f,350)};
- const trocar=et=>fazer(()=>gravar(t,null,x=>{const a=agora();Core.pausar(x,mem.id,a);Core.iniciar(x,mem,et,a)}));
- const pausar=(m,longa)=>{if(longa){aba={tipo:'longa',m};return pintar()}fazer(()=>gravar(t,null,x=>Core.pausar(x,mem.id,agora())),limpaAtivo)};
+ const trocar=y=>fazer(async()=>{await gravar(t,null,x=>{const a=agora();Core.pausar(x,mem.id,a);Core.iniciar(x,mem,y.et,a,y.org,y.af)});esc=null});
+ // a pausa é gravada no clique; o motivo vem depois e não atrasa o relógio
+ const pausar=async(m,longa)=>{if(longa){aba={tipo:'longa',m};return pintar()}const q=agora();await fazer(()=>gravar(t,null,x=>Core.pausar(x,mem.id,q)),limpaAtivo);if(!erro)perguntar(q,m)};
+ const perguntar=(q,m)=>{aba={tipo:'motivo',q,et:m[4]||m[1]};pintar()};
  const abrirAjuste=async()=>{try{const b=await t.board('members');equipe=(b.members||[]).map(m=>{const n=(m.fullName||m.username||'').trim().split(/\s+/);return{id:m.id,nome:n.length>1?n[0]+' '+n[n.length-1]:n[0]}})}catch(e){equipe=[]}if(!equipe.some(x=>x.id===mem.id))equipe.unshift(mem);aba={tipo:'aj'};pintar()};
  const voltar=()=>btn('Voltar',()=>{aba=null;erro='';pintar()});
  // ações que mantêm o formulário aberto quando a validação falha
  const campos=()=>[...app.querySelectorAll('.panel input,.panel select')];
- const enviar=async(fn,fim)=>{const a=aba,v=campos().map(x=>x.value);await fazer(fn,fim);if(erro){aba=a;pintar();campos().forEach((x,i)=>{if(v[i]!=null)x.value=v[i]})}};
+ const enviar=async(fn,fim)=>{const a=aba,v=campos().map(x=>[x.value,x.checked]);await fazer(fn,fim);if(erro){aba=a;pintar();campos().forEach((x,i)=>{if(v[i]){x.value=v[i][0];x.checked=v[i][1]}})}};
+ // lista de impedimentos em aberto com a providência; ler() devolve o que será resolvido
+ function abertos(obrig){
+  const L=d.wa.map(w=>{const c=h('input',{type:'checkbox',checked:d.wa.length===1}),pr=h('select',{'aria-label':'Providência adotada'},opc(PROVIDENCIAS,M[w[0]][3])),tx=h('input',{maxlength:120,placeholder:'Complemento (opcional)','aria-label':'Complemento da providência'}),tit=M[w[0]][1]+' ('+w[1]+'), desde '+dhm(w[2]);
+   return{w,c,pr,tx,el:h('div',{class:'res'},obrig?h('b',{},tit):h('label',{class:'chk'},c,'Resolvido: '+tit),h('div',{class:'row'},h('label',{},'Providência adotada',pr),h('label',{},'Complemento',tx)))}});
+  return{el:L.map(x=>x.el),ler:()=>L.filter(x=>obrig||x.c.checked).map(x=>[x.w[0]+x.w[2],x.pr.value,x.tx.value])}}
+ const resolverTodos=(x,R)=>{const a=agora();for(const r of R)Core.resolver(x,mem,r[0],r[1],r[2],a)};
  function formulario(n,minha){
   const T=aba.tipo;
   if(T==='hist')return historico();
   if(T==='troca')return h('div',{class:'panel'},h('div',{},'Você já tem um cronômetro ativo em: ',h('b',{},aba.o.n)),
    aba.o.fora?h('div',{class:'muted'},'Aquele cartão está em outro quadro ou foi arquivado. Pause por lá. Se ele não existe mais, libere o cronômetro e corrija o tempo com um ajuste manual.'):null,
-   h('div',{class:'acts'},aba.o.fora?btn('Liberar cronômetro',()=>enviar(()=>t.remove('member','private',ATIVO))):btn('Pausar o outro e iniciar aqui',()=>{const a=aba;enviar(async()=>{await gravar(t,a.o.id,x=>Core.pausar(x,mem.id,agora()));await t.remove('member','private',ATIVO);await gravar(t,null,x=>{comComp(x);Core.iniciar(x,mem,a.et,agora())});await t.set('member','private',ATIVO,{id:card.id,n:card.name.slice(0,80)})})},true),voltar()));
+   h('div',{class:'acts'},aba.o.fora?btn('Liberar cronômetro',()=>enviar(()=>t.remove('member','private',ATIVO))):btn('Pausar o outro e iniciar aqui',()=>{const a=aba;enviar(async()=>{await gravar(t,a.o.id,x=>Core.pausar(x,mem.id,agora()));await t.remove('member','private',ATIVO);await gravar(t,null,a.ini);await t.set('member','private',ATIVO,{id:card.id,n:card.name.slice(0,80)});esc=null})},true),voltar()));
   if(T==='longa'){const tot=Math.floor((n-aba.m[2])/60),i=h('input',{type:'number',min:0,max:tot,value:tot});
-   return h('div',{class:'panel'},h('label',{},'Minutos efetivamente trabalhados nesta sessão (relógio: '+hm(tot*60)+')',i),h('div',{class:'acts'},btn('Pausar com este tempo',()=>enviar(()=>{const v=parseInt(i.value,10);if(!(v>=0&&v<=tot))throw Error('Informe um valor entre 0 e '+tot+' minutos.');return gravar(t,null,x=>Core.pausar(x,mem.id,agora(),v===tot?null:v*60))},limpaAtivo),true),voltar()))}
-  if(T==='imp'){const m=h('select',{},MOTIVOS.map(x=>h('option',{value:x[0]},x[1]))),a=h('select',{},AREAS.map(x=>h('option',{},x))),o=h('input',{maxlength:120,placeholder:'Sem dados confidenciais'});
+   return h('div',{class:'panel'},h('label',{},'Minutos efetivamente trabalhados nesta sessão (relógio: '+hm(tot*60)+')',i),h('div',{class:'acts'},btn('Pausar com este tempo',async()=>{const m=aba.m,q=agora();await enviar(()=>{const v=parseInt(i.value,10);if(!(v>=0&&v<=tot))throw Error('Informe um valor entre 0 e '+tot+' minutos.');return gravar(t,null,x=>Core.pausar(x,mem.id,q,v===tot?null:v*60))},limpaAtivo);if(!erro)perguntar(q,m)},true),voltar()))}
+  if(T==='motivo'){const q=aba.q,et=aba.et;return h('div',{class:'panel'},h('div',{},'Pausado. Qual foi o motivo?'),
+   h('div',{class:'acts'},PAUSAS.map(z=>btn(z[1],()=>enviar(()=>gravar(t,null,x=>Core.motivoPausa(x,mem.id,z[0]))))),btn('Impedimento',()=>{aba={tipo:'imp',q,et};pintar()},true),btn('Pular',()=>{aba=null;pintar()})))}
+  if(T==='imp'){const q=aba.q,et0=aba.et||(minha?minha[4]||minha[1]:sugestao().af||sugestao().et),m=h('select',{},opc(MOTIVOS)),a=h('select',{},AREAS.map(x=>h('option',{},x))),s=h('select',{},opc(ETAPAS.filter(e=>e[0]!=='RET'),et0)),o=h('input',{maxlength:120,placeholder:'Opcional. Sem dados confidenciais'});
    a.value=MOTIVOS[0][2];m.addEventListener('change',()=>{a.value=M[m.value][2]});
-   return h('div',{class:'panel'},h('div',{class:'row'},h('label',{},'Motivo',m),h('label',{},'Área envolvida',a)),h('label',{},'Observação',o),h('div',{class:'muted'},'Os cronômetros ativos neste cartão são pausados. A espera termina quando alguém retomar o trabalho.'),
-    h('div',{class:'acts'},btn('Registrar impedimento',()=>enviar(()=>gravar(t,null,x=>{comComp(x);Core.impedir(x,mem,m.value,a.value,o.value,agora())}),limpaAtivo),true),voltar()))}
-  if(T==='fim'){const out=d.o.filter(x=>d.u[x[0]][0]!==mem.id).map(x=>d.u[x[0]][1]);
+   const reg=(parar)=>enviar(()=>gravar(t,null,x=>{const z=q||agora();comComp(x);if(parar)Core.pausar(x,mem.id,z);Core.impedir(x,mem,m.value,a.value,o.value,z,s.value)}),parar?limpaAtivo:null);
+   return h('div',{class:'panel'},h('div',{class:'row'},h('label',{},'Motivo',m),h('label',{},'Área envolvida',a),h('label',{},'Etapa do fechamento',s)),h('label',{},'Observação',o),h('div',{class:'muted'},'A espera conta até alguém marcar o impedimento como resolvido.'),
+    h('div',{class:'acts'},minha?[btn('Registrar e pausar',()=>reg(true),true),btn('Registrar e continuar trabalhando',()=>reg(false))]:btn('Registrar impedimento',()=>reg(false),true),voltar()))}
+  if(T==='retomar'){const y=aba.x,z=abertos();return h('div',{class:'panel'},h('div',{},'Marque o que já foi resolvido. O que ficar desmarcado continua contando como espera.'),z.el,h('div',{class:'acts'},btn('Retomar trabalho',()=>{const R=z.ler();enviar(iniciar(y,x=>resolverTodos(x,R)))},true),voltar()))}
+  if(T==='resolver'){const z=abertos();return h('div',{class:'panel'},z.el,h('div',{class:'acts'},btn('Salvar resolução',()=>{const R=z.ler();enviar(()=>{if(!R.length)throw Error('Marque ao menos um impedimento resolvido.');return gravar(t,null,x=>resolverTodos(x,R))})},true),voltar()))}
+  if(T==='fim'){const out=d.o.filter(x=>d.u[x[0]][0]!==mem.id).map(x=>d.u[x[0]][1]),z=abertos(true);
    return h('div',{class:'panel'},h('div',{},'Finalizar encerra a contagem de tempo. Não move o cartão nem confirma a conclusão técnica do fechamento.'),out.length?h('div',{class:'msg'},'Também será pausado o cronômetro de: '+out.join(', ')):null,
-    h('div',{class:'acts'},btn('Finalizar contagem',()=>enviar(()=>gravar(t,null,x=>Core.finalizar(x,agora())),limpaAtivo),true),voltar()))}
+    d.wa.length?h('div',{class:'msg'},'Há impedimento em aberto. Informe como cada um foi resolvido para finalizar.'):null,z.el,
+    h('div',{class:'acts'},btn('Finalizar contagem',()=>{const R=z.ler();enviar(()=>gravar(t,null,x=>{resolverTodos(x,R);Core.finalizar(x,agora())}),limpaAtivo)},true),voltar()))}
   if(T==='reabrir'){const j=h('input',{maxlength:120});return h('div',{class:'panel'},h('label',{},'Justificativa da reabertura',j),h('div',{class:'acts'},btn('Reabrir fechamento',()=>enviar(()=>gravar(t,null,x=>Core.reabrir(x,mem,j.value,agora()))),true),voltar()))}
-  if(T==='aj'){const q=h('select',{},equipe.map(x=>h('option',{value:x.id},x.nome))),s=selEt('DOC'),i=h('input',{type:'number',step:1,placeholder:'Ex.: 30 ou -15'}),j=h('input',{maxlength:120});q.value=mem.id;
-   return h('div',{class:'panel'},h('div',{class:'row'},h('label',{},'Colaborador',q),h('label',{},'Etapa',s),h('label',{},'Minutos (negativo reduz)',i)),h('label',{},'Justificativa',j),
-    h('div',{class:'acts'},btn('Salvar ajuste',()=>enviar(()=>gravar(t,null,x=>{comComp(x);Core.ajustar(x,equipe.find(z=>z.id===q.value),s.value,Number(i.value),j.value,mem,agora())})),true),voltar()))}
+  if(T==='aj'){const x=aba.x||(aba.x={et:'DOC'}),q=h('select',{},equipe.map(x=>h('option',{value:x.id},x.nome))),i=h('input',{type:'number',step:1,placeholder:'Ex.: 30 ou -15'}),j=h('input',{maxlength:120});q.value=aba.q||mem.id;i.value=aba.i||'';j.value=aba.j||'';
+   const guarda=y=>{Object.assign(aba,{x:y,q:q.value,i:i.value,j:j.value});pintar()};
+   return h('div',{class:'panel'},h('div',{class:'row'},h('label',{},'Colaborador',q),escolha(x,guarda),h('label',{},'Minutos (negativo reduz)',i)),h('label',{},'Justificativa',j),
+    h('div',{class:'acts'},btn('Salvar ajuste',()=>enviar(()=>gravar(t,null,z=>{comComp(z);Core.ajustar(z,equipe.find(k=>k.id===q.value),x.et,Number(i.value),j.value,mem,agora(),x.org,x.af)})),true),voltar()))}
  }
  function historico(){
-  const L=[...d.s.map(x=>[x[2],d.u[x[0]][1],E[x[1]][1],hm(x[3]),x[4]>1?x[4]+' sessões agrupadas':'Sessão']),
-   ...d.o.map(x=>[x[2],d.u[x[0]][1],E[x[1]][1],'em curso','Sessão aberta']),
-   ...d.w.map(x=>[x[2],d.u[x[4]][1],M[x[0]][1]+' ('+x[1]+')',hm(x[3]),'Espera'+(x[5]?': '+x[5]:'')]),
-   ...(d.wo?[[d.wo[2],d.u[d.wo[3]][1],M[d.wo[0]][1]+' ('+d.wo[1]+')','em curso','Espera aberta'+(d.wo[4]?': '+d.wo[4]:'')]]:[]),
-   ...d.m.map(x=>[x[3],d.u[x[0]][1],E[x[1]][1],hm(x[2]*60),'Ajuste por '+d.u[x[4]][1]+': '+x[5]]),
+  const N=(e,o,a)=>e==='RET'&&a?'Retrabalho em '+E[a][1]+': '+origem(o):E[e][1];
+  const L=[...d.s.map(x=>[x[2],d.u[x[0]][1],N(x[1],x[6],x[7]),hm(x[3]),x[4]>1?x[4]+' sessões agrupadas':'Sessão'+(x[5]?'. Pausa: '+nomeDe(PAUSAS,x[5]):'')]),
+   ...d.o.map(x=>[x[2],d.u[x[0]][1],N(x[1],x[3],x[4]),'em curso','Sessão aberta']),
+   ...d.w.map(x=>[x[2],d.u[x[4]][1],M[x[0]][1]+' ('+x[1]+')',hm(x[3]),'Impedimento resolvido em '+dhm(x[2]+x[3])+(x[7]?'. '+nomeDe(PROVIDENCIAS,x[7]):'')+(x[8]?': '+x[8]:'')+(x[5]?'. Obs.: '+x[5]:'')]),
+   ...d.wa.map(x=>[x[2],d.u[x[3]][1],M[x[0]][1]+' ('+x[1]+')','em curso','Impedimento em aberto'+(x[4]?'. Obs.: '+x[4]:'')]),
+   ...d.m.map(x=>[x[3],d.u[x[0]][1],N(x[1],x[6],x[7]),hm(x[2]*60),'Ajuste por '+d.u[x[4]][1]+': '+x[5]]),
    ...d.r.map(x=>[x[0],d.u[x[1]][1],'Reabertura','',x[2]]),...(d.f!=null?[[d.f,'','Finalização','','']]:[])].sort((a,b)=>b[0]-a[0]);
   return h('div',{class:'panel'},L.length?h('div',{class:'scroll',style:'max-height:260px'},tabela(['Data','Colaborador','Etapa ou evento','Tempo','Registro'],L.map(x=>[dhm(x[0]),...x.slice(1)]),[3])):h('div',{class:'muted'},'Nenhum registro ainda.'),h('div',{class:'acts'},voltar()));
  }
@@ -306,27 +370,36 @@ async function telaCartao(){
 const tabela=(cab,lin,dir=[])=>h('table',{},h('thead',{},h('tr',{},cab.map((c,i)=>h('th',{class:dir.includes(i)?'r':''},c)))),h('tbody',{},lin.map(l=>h('tr',{},l.map((c,i)=>h('td',{class:dir.includes(i)?'r':''},c))))));
 
 /* ===== Painel ===== */
-function paraLinha(c,d,t){const i=lerCartao(c);return{id:c.id,cod:i.cod,emp:(i.cod?i.cod+' ':'')+i.empresa,comp:d.c||i.comp||'Sem competência',reg:i.regime,resp:i.resp,teste:i.teste,susp:i.suspenso,est:Core.estado(d),
- trab:Core.trab(d,t).map(x=>({q:d.u[x.u][1],e:x.e,s:x.s,i:x.i,...(x.j?{j:x.j,por:d.u[x.por][1]}:x.ab?{ab:1}:x.n>1?{n:x.n}:{})})),esp:[...d.w,...(d.wo?[[d.wo[0],d.wo[1],d.wo[2],t-d.wo[2],d.wo[3],d.wo[4]]]:[])].map(x=>({m:x[0],a:x[1],s:x[3],i:x[2],j:x[5]||'',por:(d.u[x[4]]||[])[1]||''})),lead:Core.lead(d,t),reab:d.r.length,reabs:d.r.map(x=>({i:x[0],por:d.u[x[1]][1],j:x[2]})),ajustes:d.m.length,ini:d.i,fim:d.f}}
+function paraLinha(c,d,t){normalizar(d);const i=lerCartao(c),U=k=>(d.u[k]||[])[1]||'';return{id:c.id,cod:i.cod,emp:(i.cod?i.cod+' ':'')+i.empresa,comp:d.c||i.comp||'Sem competência',reg:i.regime,resp:i.resp,teste:i.teste,susp:i.suspenso,est:Core.estado(d),
+ trab:Core.trab(d,t).map(x=>({q:U(x.u),e:x.e,s:x.s,i:x.i,...(x.org?{org:x.org,af:x.af}:{}),...(x.pa?{pa:x.pa}:{}),...(x.j?{j:x.j,por:U(x.por)}:x.ab?{ab:1}:x.n>1?{n:x.n}:{})})),
+ esp:[...d.w.map(x=>({m:x[0],a:x[1],i:x[2],s:x[3],por:U(x[4]),j:x[5]||'',e:x[6]||'',pv:x[7]||'',pt:x[8]||'',rp:U(x[9])})),...d.wa.map(x=>({m:x[0],a:x[1],i:x[2],s:Math.max(0,t-x[2]),por:U(x[3]),j:x[4]||'',e:x[5]||'',ab:1}))],
+ venc:c.due&&!c.dueComplete?Math.floor(new Date(c.due)/1000)-BASE:null,lead:Core.lead(d,t),reab:d.r.length,reabs:d.r.map(x=>({i:x[0],por:U(x[1]),j:x[2]})),ajustes:d.m.length,ini:d.i,fim:d.f}}
+const esperaDe=L=>uniao(L.map(x=>[x.i,x.i+x.s]));
 const tot=(l,et)=>soma(l.trab.filter(x=>!et||x.e===et).map(x=>x.s));
+const fmtH=hm;
 async function telaPainel(){
  const t=window.TrelloPowerUp.iframe(),app=document.getElementById('app');app.id='painel';
  app.replaceChildren(h('p',{},'Lendo os registros dos cartões…'));
- let linhas=[],falhas=0,importadas=[],aba='geral';const F={emp:'',comp:'',resp:'',reg:'',et:'',sit:'F',teste:false},R={corte:'',emp:''};
+ let linhas=[],parados=[],falhas=0,importadas=[],aba='geral',lim=LIMITES,coord=false;const F={emp:'',comp:'',resp:'',reg:'',et:'',mo:'',sit:'F',teste:false},R={corte:'',emp:''};
  async function ler(){
-  const cs=await t.cards('id','name','labels'),n=agora();linhas=[];falhas=0;
-  for(let i=0;i<cs.length;i+=20)await Promise.all(cs.slice(i,i+20).map(async c=>{try{const d=await t.get(c.id,'shared',K);if(d&&d.v&&d.i!=null)linhas.push(paraLinha(c,d,n))}catch(e){falhas++}}));
+  const cs=await t.cards('id','name','labels','due','dueComplete'),n=agora();linhas=[];parados=[];falhas=0;lim=await lerLim(t);
+  try{const[b,m]=await Promise.all([t.board('memberships'),t.member('id')]);coord=(b.memberships||[]).some(x=>x.idMember===m.id&&x.memberType==='admin')}catch(e){coord=false}
+  for(let i=0;i<cs.length;i+=20)await Promise.all(cs.slice(i,i+20).map(async c=>{try{const d=await t.get(c.id,'shared',K);if(d&&d.v&&d.i!=null)linhas.push(paraLinha(c,d,n));else if(c.due&&!c.dueComplete&&!lerCartao(c).modelo)parados.push(paraLinha(c,Core.novo(),n))}catch(e){falhas++}}));
  }
  const todas=()=>{const m=new Map();for(const l of importadas)m.set(l.id+l.comp,l);for(const l of linhas)m.set(l.id+l.comp,l);return[...m.values()].filter(l=>!l.susp)};
- const base=()=>todas().filter(l=>(F.teste||!l.teste)&&(!F.emp||l.emp===F.emp)&&(!F.comp||l.comp===F.comp)&&(!F.resp||l.resp===F.resp)&&(!F.reg||l.reg===F.reg)&&(F.sit==='T'||l.est==='F')&&(!F.et||tot(l,F.et)>0));
+ // motivo: 'I:código' é impedimento, 'R:código' é origem de retrabalho
+ const espF=l=>l.esp.filter(x=>(!F.et||x.e===F.et)&&(!F.mo||F.mo==='I:'+x.m)),retF=l=>l.trab.filter(x=>x.e==='RET'&&(!F.et||F.et==='RET'||x.af===F.et)&&(!F.mo||F.mo==='R:'+(x.org||'')));
+ const passa=l=>(F.teste||!l.teste)&&(!F.emp||l.emp===F.emp)&&(!F.comp||l.comp===F.comp)&&(!F.resp||l.resp===F.resp)&&(!F.reg||l.reg===F.reg)&&(!F.et||tot(l,F.et)>0||espF(l).length>0||retF(l).length>0)&&(!F.mo||espF(l).length>0||retF(l).length>0);
+ const base=()=>todas().filter(l=>passa(l)&&(F.sit==='T'||l.est==='F'));
  const uni=(k,s)=>[...new Set(todas().filter(l=>F.teste||!l.teste).map(l=>l[k]))].sort(s||((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true})));
  const sel=(rot,k,ops,vazio)=>{const s=h('select',{},vazio!==null?h('option',{value:''},vazio||'Todos'):null,ops.map(o=>Array.isArray(o)?h('option',{value:o[0]},o[1]):h('option',{value:o},o)));s.value=F[k];s.addEventListener('change',()=>{F[k]=s.value;pintar()});return h('label',{},rot,s)};
  const porComp=(a,b)=>compKey(a).localeCompare(compKey(b));
  const grupo=(L,k)=>{const m=new Map();for(const l of L){const x=k(l);if(!m.has(x))m.set(x,[]);m.get(x).push(l)}return m};
  function barras(titulo,nota,itens,op={}){
+  const hm=op.fmt||fmtH;
   itens=itens.filter(x=>x.v>0).sort((a,b)=>b.v-a.v);const mx=Math.max(...itens.map(x=>x.v),1),vis=itens.slice(0,op.max||14);
   return h('section',{},h('h2',{},titulo),h('div',{class:'muted'},nota),itens.length?h('div',{class:'bars'},vis.map(x=>h('div',{class:'bar'+(op.w?' w':''),tabindex:0,'data-tip':x.n+'\n'+hm(x.v)+(x.x?'\n'+x.x:'')},h('span',{class:'n'},x.n),h('span',{class:'t'},h('span',{class:'f',style:'display:block;width:'+(x.v/mx*100)+'%'})),h('span',{class:'v num'},hm(x.v))))):h('p',{class:'muted'},'Sem registros para este filtro.'),
-   itens.length?h('details',{},h('summary',{},'Ver tabela'),h('div',{class:'scroll'},tabela([op.col||'Item','Tempo','Detalhe'],itens.map(x=>[x.n,hm(x.v),x.x||'']),[1]))):null)}
+   itens.length?h('details',{},h('summary',{},'Ver tabela'),h('div',{class:'scroll'},tabela([op.col||'Item',op.un||'Tempo','Detalhe'],itens.map(x=>[x.n,hm(x.v),x.x||'']),[1]))):null)}
  function linha(titulo,nota,pts){
   const W=1000,H=220,l=52,b=28,tp=16,mx=Math.max(...pts.map(p=>p.v),3600),passo=[1,2,5,10,20,50,100,200,500].find(x=>mx/3600/x<=5)||1000,topo=Math.ceil(mx/3600/passo)*passo;
   const X=i=>pts.length===1?W/2:l+20+i*(W-l-60)/(pts.length-1),Y=v=>H-b-(v/3600/topo)*(H-b-tp);
@@ -337,12 +410,12 @@ async function telaPainel(){
   pts.forEach((p,i)=>{s.append(S('text',{x:X(i),y:H-8,'text-anchor':'middle','font-size':12,fill:'#505f79'},p.n));const c=S('circle',{cx:X(i),cy:Y(p.v),r:5,fill:'#2f6fb3',stroke:'#fff','stroke-width':2}),a=S('circle',{cx:X(i),cy:Y(p.v),r:18,fill:'transparent','data-tip':p.n+'\n'+hm(p.v)+'\n'+p.x,tabindex:0});s.append(c,a);if(i===pts.length-1||i===0)s.append(S('text',{x:X(i),y:Y(p.v)-12,'text-anchor':'middle','font-size':13,'font-weight':600,fill:'#172b4d'},hm(p.v)))});
   return h('section',{class:'wide'},h('h2',{},titulo),h('div',{class:'muted'},nota),pts.length?s:h('p',{class:'muted'},'Sem registros para este filtro.'),pts.length?h('details',{},h('summary',{},'Ver tabela'),tabela(['Competência','Tempo médio','Detalhe'],pts.map(p=>[p.n,hm(p.v),p.x]),[1])):null)}
  function geral(L){
-  const T=x=>tot(x,F.et),tr=soma(L.map(T)),rev=soma(L.map(l=>tot(l,'REV'))),ret=soma(L.map(l=>tot(l,'RET'))),todo=soma(L.map(l=>tot(l))),es=soma(L.map(l=>soma(l.esp.map(x=>x.s))));
+  const T=x=>tot(x,F.et),tr=soma(L.map(T)),rev=soma(L.map(l=>tot(l,'REV'))),ret=soma(L.map(l=>tot(l,'RET'))),todo=soma(L.map(l=>tot(l))),es=soma(L.map(l=>esperaDe(l.esp)));
   const k=[['Fechamentos',L.length],['Horas trabalhadas',hm(tr)],['Tempo médio',hm(media(L.map(T)))],['Lead time médio',dias(L.length?media(L.map(l=>l.lead)):null)],['Tempo de espera',hm(es)],['Horas de revisão',hm(rev)],['Horas de retrabalho',hm(ret)],['% de retrabalho',todo?pct(ret/todo):'-']];
-  const n=x=>x+(x===1?' fechamento':' fechamentos'),out=[h('div',{class:'kpis num'},k.map(x=>h('div',{},h('span',{class:'muted'},x[0]),h('b',{},x[1]))))],g=h('div',{class:'grid'});
+  const n=x=>x+(x===1?' fechamento':' fechamentos'),out=[h('div',{class:'kpis num'},k.map(x=>h('div',{},h('span',{class:'muted'},x[0]),h('b',{},x[1])))),h('p',{class:'muted'},'Horas trabalhadas somam os colaboradores. Lead time é o tempo corrido entre início e conclusão. Espera conta uma vez os impedimentos simultâneos. São medidas distintas e não se somam.')],g=h('div',{class:'grid'});
   g.append(linha('Evolução mensal do tempo de fechamento','Tempo médio trabalhado por competência',[...grupo(L,l=>l.comp)].sort((a,b)=>porComp(a[0],b[0])).map(([c,v])=>({n:c,v:media(v.map(T)),x:n(v.length)}))));
   g.append(barras('Tempo consumido por etapa','Total de horas trabalhadas',ETAPAS.filter(e=>!F.et||e[0]===F.et).map(e=>{const v=soma(L.map(l=>tot(l,e[0])));return{n:e[1],v,x:pct(v/todo)+' do total'}}),{col:'Etapa'}));
-  g.append(barras('Tempo de espera por motivo','Horas corridas com o fechamento impedido',MOTIVOS.map(m=>{const w=L.flatMap(l=>l.esp.filter(x=>x.m===m[0]));return{n:m[1],v:soma(w.map(x=>x.s)),x:w.length+(w.length===1?' ocorrência':' ocorrências')+'; '+[...new Set(w.map(x=>x.a))].join(', ')}}),{w:true,col:'Motivo'}));
+  g.append(barras('Tempo de espera por motivo','Horas corridas com o fechamento impedido',Object.values(M).map(m=>{const w=L.flatMap(l=>l.esp.filter(x=>x.m===m[0]));return{n:m[1],v:soma(L.map(l=>esperaDe(l.esp.filter(x=>x.m===m[0])))),x:w.length+(w.length===1?' ocorrência':' ocorrências')+'; '+[...new Set(w.map(x=>x.a))].join(', ')}}),{w:true,col:'Motivo'}));
   g.append(barras('Tempo médio por regime tributário','Horas trabalhadas por fechamento',[...grupo(L,l=>l.reg)].map(([r,v])=>({n:r,v:media(v.map(T)),x:n(v.length)})),{col:'Regime'}));
   const q=new Map();for(const l of L){const m=new Map();for(const x of l.trab)if(!F.et||x.e===F.et)m.set(x.q,(m.get(x.q)||0)+x.s);for(const[a,v]of m){if(!q.has(a))q.set(a,[]);q.get(a).push(v)}}
   g.append(barras('Tempo médio por colaborador','Depende da carteira e da complexidade. Não é medida de desempenho.',[...q].map(([a,v])=>({n:a,v:media(v),x:n(v.length)+'; total '+hm(soma(v))})),{col:'Colaborador'}));
@@ -350,22 +423,50 @@ async function telaPainel(){
   const cs=[...new Set(L.map(l=>l.comp))].sort(porComp).slice(-12);
   g.append(h('section',{class:'wide'},h('h2',{},'Comparativo histórico por empresa'),h('div',{class:'muted'},'Tempo trabalhado por competência e variação entre as duas últimas'),h('div',{class:'scroll'},tabela(['Empresa',...cs,'Variação'],[...grupo(L,l=>l.emp)].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR',{numeric:true})).map(([a,v])=>{const m=cs.map(c=>{const z=v.filter(l=>l.comp===c);return z.length?soma(z.map(T)):null}),f=m.filter(x=>x!=null);return[a,...m.map(x=>x==null?'-':hm(x)),f.length>1&&f[f.length-2]>0?pct(f[f.length-1]/f[f.length-2]-1):'-']}),[...cs.map((_,i)=>i+1),cs.length+1]))));
   out.push(g);return out}
+ function ocorrencias(L){
+  const I=L.flatMap(l=>espF(l).map(x=>({...x,l}))),Rt=L.flatMap(l=>retF(l).map(x=>({...x,l}))),todo=soma(L.map(l=>tot(l))),ret=soma(Rt.map(x=>x.s)),es=soma(L.map(l=>esperaDe(espF(l)))),q=n=>n+(n===1?' ocorrência':' ocorrências'),num={fmt:String,un:'Ocorrências'};
+  const emp=f=>{const m=new Map();for(const l of L)m.set(l.emp,(m.get(l.emp)||0)+f(l));return[...m]};
+  const k=[['Execução',hm(soma(L.map(l=>soma(l.trab.filter(x=>tipoDe(x.e)==='EXE').map(x=>x.s)))))],['Revisão técnica',hm(soma(L.map(l=>tot(l,'REV'))))],['Retrabalho',hm(ret)],['% de retrabalho',todo?pct(ret/todo):'-'],['Tempo de espera',hm(es)],['Impedimentos',I.length],['Em aberto',I.filter(x=>x.ab).length],['Impedimentos por fechamento',L.length?(I.length/L.length).toLocaleString('pt-BR',{maximumFractionDigits:1}):'-']];
+  const g=h('div',{class:'grid'}),porA=[...new Set(I.map(x=>x.a))];
+  g.append(barras('Frequência dos impedimentos por motivo','Quantidade de ocorrências',Object.values(M).map(m=>{const w=I.filter(x=>x.m===m[0]);return{n:m[1],v:w.length,x:'espera de '+hm(soma(L.map(l=>esperaDe(espF(l).filter(x=>x.m===m[0])))))}}),{w:true,col:'Motivo',max:15,...num}));
+  g.append(barras('Áreas com maior concentração de dependências','Tempo de espera por área envolvida',porA.map(a=>({n:a,v:soma(L.map(l=>esperaDe(espF(l).filter(x=>x.a===a)))),x:q(I.filter(x=>x.a===a).length)})),{w:true,col:'Área'}));
+  g.append(barras('Principais causas de retrabalho','Horas usadas na correção, por origem. A origem descreve o processo, não a pessoa.',[...ORIGENS,['','Origem não informada','A analisar']].map(o=>{const w=Rt.filter(x=>(x.org||'')===o[0]);return{n:o[1],v:soma(w.map(x=>x.s)),x:o[2]+'; '+w.length+(w.length===1?' registro':' registros')}}),{col:'Origem'}));
+  g.append(barras('Etapas com maior ocorrência de problemas','Impedimentos e registros de retrabalho por etapa',ETAPAS.map(e=>{const a=I.filter(x=>x.e===e[0]).length,b=Rt.filter(x=>x.af===e[0]).length;return{n:e[1],v:a+b,x:a+' de impedimento e '+b+' de retrabalho'}}),{col:'Etapa',...num}));
+  g.append(barras('Impedimentos por empresa','Quantidade de ocorrências',emp(l=>espF(l).length).map(([a,v])=>({n:a,v,x:'espera de '+hm(soma(L.filter(l=>l.emp===a).map(l=>esperaDe(espF(l)))))})),{w:true,col:'Empresa',max:12,...num}));
+  g.append(barras('Retrabalho por empresa','Horas usadas na correção',emp(l=>soma(retF(l).map(x=>x.s))).map(([a,v])=>({n:a,v,x:pct(v/soma(L.filter(l=>l.emp===a).map(l=>tot(l))))+' das horas trabalhadas'})),{col:'Empresa',max:12}));
+  g.append(h('section',{class:'wide'},h('h2',{},'Histórico mensal das ocorrências'),h('div',{class:'scroll'},tabela(['Competência','Fechamentos','Impedimentos','Tempo de espera','Retrabalho','% de retrabalho','Reaberturas'],[...grupo(L,l=>l.comp)].sort((a,b)=>porComp(a[0],b[0])).map(([c,v])=>{const w=soma(v.map(l=>tot(l))),z=soma(v.flatMap(l=>retF(l).map(x=>x.s)));return[c,v.length,soma(v.map(l=>espF(l).length)),hm(soma(v.map(l=>esperaDe(espF(l))))),hm(z),w?pct(z/w):'-',soma(v.map(l=>l.reab))]}),[1,2,3,4,5,6]))));
+  g.append(h('section',{class:'wide'},h('h2',{},'Registro dos impedimentos'),I.length?h('div',{class:'scroll'},tabela(['Empresa','Competência','Colaborador','Etapa','Motivo','Área','Início','Resolução','Espera','Providência','Status'],I.sort((a,b)=>b.i-a.i).map(x=>[x.l.emp,x.l.comp,x.por,x.e?E[x.e][1]:'Não informada',M[x.m][1]+(x.j?'. '+x.j:''),x.a,dhm(x.i),x.ab?'':dhm(x.i+x.s),hm(x.s),prov(x),x.ab?'Em aberto':'Resolvido']),[8])):h('p',{class:'muted'},'Sem registros para este filtro.')));
+  return[h('div',{class:'kpis num'},k.map(x=>h('div',{},h('span',{class:'muted'},x[0]),h('b',{},x[1])))),h('p',{class:'muted'},'Quando há impedimentos simultâneos, cada um aparece no seu motivo e na sua área, mas o tempo total de espera conta o período uma vez só.'),g]}
+ const prov=x=>[nomeDe(PROVIDENCIAS,x.pv),x.pt].filter(Boolean).join(': ')||(x.ab?'':'Não informada');
+ function alertas(){
+  const n=agora(),L=todas().filter(passa),P=parados.filter(l=>!l.susp&&passa(l)),ab=L.filter(l=>l.est!=='F'),dia=86400,out=[];
+  const sec=(tit,nota,cab,lin,dir)=>out.push(h('div',{class:'garg'},h('h2',{},tit+' ('+lin.length+')'),h('div',{class:'muted'},nota),lin.length?h('div',{class:'scroll'},tabela(cab,lin,dir)):h('p',{class:'muted'},'Nenhum caso.')));
+  sec('Impedimentos não resolvidos','Em aberto há mais de '+lim.imp+' horas',['Empresa','Competência','Responsável','Motivo','Área','Desde','Espera'],ab.flatMap(l=>l.esp.filter(x=>x.ab&&x.s>lim.imp*3600).map(x=>[l,x])).sort((a,b)=>b[1].s-a[1].s).map(([l,x])=>[l.emp,l.comp,l.resp,M[x.m][1],x.a,dhm(x.i),dias(x.s)]),[6]);
+  sec('Fechamentos com risco de atraso','Vencimento do cartão em até '+lim.prazo+' dias, ou aberto há mais de '+lim.lead+' dias corridos',['Empresa','Competência','Responsável','Situação','Vencimento','Lead time','Alerta'],[...ab,...P].map(l=>{const a=[];if(l.venc!=null)if(l.venc<n)a.push('Vencido');else if(l.venc-n<=lim.prazo*dia)a.push('Vence em '+dias(l.venc-n));if(l.lead!=null&&l.lead>lim.lead*dia)a.push('Aberto há '+dias(l.lead));return[l,a]}).filter(x=>x[1].length).map(([l,a])=>[l.emp,l.comp,l.resp,SIT[l.est],dhm(l.venc)||'Sem data',dias(l.lead),a.join('. ')]),[5]);
+  sec('Ocorrências recorrentes','Mesma empresa e mesmo motivo, '+lim.rec+' vezes ou mais no período filtrado',['Empresa','Motivo','Ocorrências','Espera'],[...grupo(L,l=>l.emp)].flatMap(([e,v])=>Object.values(M).map(m=>[e,m,v.flatMap(l=>l.esp.filter(x=>x.m===m[0])),v])).filter(x=>x[2].length>=lim.rec).sort((a,b)=>b[2].length-a[2].length).map(x=>[x[0],x[1][1],x[2].length,hm(soma(x[3].map(l=>esperaDe(l.esp.filter(z=>z.m===x[1][0])))))]),[2,3]);
+  sec('Cronômetros possivelmente esquecidos','Ligados sem pausa há mais de '+lim.cron+' horas',['Empresa','Competência','Colaborador','Desde','Tempo'],ab.flatMap(l=>l.trab.filter(x=>x.ab&&x.s>lim.cron*3600).map(x=>[l.emp,l.comp,x.q,dhm(x.i),hm(x.s)])),[4]);
+  sec('Empresas com retrabalho elevado','Acima de '+lim.ret+'% das horas trabalhadas no período filtrado',['Empresa','Trabalhado','Retrabalho','% de retrabalho','Origem principal'],[...grupo(L,l=>l.emp)].map(([e,v])=>{const w=soma(v.map(l=>tot(l))),z=v.flatMap(l=>l.trab.filter(x=>x.e==='RET')),r=soma(z.map(x=>x.s)),o=[...grupo(z,x=>x.org||'')].map(([k,y])=>[k,soma(y.map(x=>x.s))]).sort((a,b)=>b[1]-a[1])[0];return[e,w,r,o]}).filter(x=>x[1]>0&&x[2]/x[1]*100>lim.ret).sort((a,b)=>b[2]/b[1]-a[2]/a[1]).map(x=>[x[0],hm(x[1]),hm(x[2]),pct(x[2]/x[1]),origem(x[3][0])]),[1,2,3]);
+  const C=[['imp','Impedimento em aberto (horas)'],['prazo','Antecedência do vencimento (dias)'],['lead','Fechamento aberto (dias corridos)'],['rec','Recorrência (ocorrências)'],['cron','Cronômetro ligado (horas)'],['ret','Retrabalho (% das horas)']],I=C.map(c=>h('input',{type:'number',min:1,max:999,value:lim[c[0]],disabled:!coord}));
+  out.push(h('div',{class:'garg'},h('h2',{},'Limites dos alertas'),h('div',{class:'muted'},coord?'Valem para todos no quadro. Os valores iniciais são sugestões e devem ser confirmados pela coordenação.':'Só administradores do quadro alteram os limites.'),h('div',{class:'filters',style:'margin-top:10px'},C.map((c,i)=>h('label',{},c[1],I[i]))),
+   coord?h('button',{class:'pri',onclick:async()=>{const v={};C.forEach((c,i)=>v[c[0]]=Number(I[i].value));if(Object.values(v).some(x=>!Number.isInteger(x)||x<1||x>999)){aviso='Use números inteiros de 1 a 999 nos limites.';return pintar()}try{await t.set('board','shared','limites',v);lim=v}catch(e){aviso='Não foi possível salvar os limites. Tente de novo.'}pintar()}},'Salvar limites'):null));
+  return[h('p',{},'Os alertas aparecem aqui e no emblema do cartão. Esta aba considera também os fechamentos em aberto, seja qual for o filtro de situação.'),...out]}
  function candidatos(L){
-  const out=[],todo=soma(L.map(l=>tot(l))),es=soma(L.flatMap(l=>l.esp.map(x=>x.s)));
+  const out=[],todo=soma(L.map(l=>tot(l))),mv=c=>soma(L.map(l=>esperaDe(l.esp.filter(x=>x.m===c)))),es=soma(Object.keys(M).map(mv)),rt=soma(L.map(l=>tot(l,'RET')));
   const top=(v,n=5)=>v.sort((a,b)=>b[1]-a[1]).slice(0,n).map(x=>x[0]+' ('+hm(x[1])+')').join('; ');
   const soE=(k,f)=>[...grupo(L,l=>l.emp)].map(([a,v])=>[a,soma(v.map(f))]).filter(x=>x[1]>0);
   let ac=0;for(const[c,v]of ETAPAS.map(e=>[e[0],soma(L.map(l=>tot(l,e[0])))]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1])){if(ac/todo>=.8)break;ac+=v;const q=L.filter(l=>tot(l,c)>0),emp=soE(c,l=>tot(l,c));
    out.push({tipo:'Etapa',proc:E[c][1]+(E[c][2]?' ('+E[c][2]+')':''),desc:'Etapa entre as que concentram 80% das horas trabalhadas',emp:emp.length+(emp.length===1?' empresa':' empresas')+'. Maiores: '+top(emp),freq:q.length+' de '+L.length+' fechamentos',v,ev:pct(v/todo)+' das horas trabalhadas; média de '+hm(v/q.length)+' por fechamento em que ocorreu; mediana de '+hm(mediana(q.map(l=>tot(l,c)))),imp:'Consumo de capacidade da equipe',sug:SUG_E[c],ac:ac/todo})}
-  ac=0;for(const[c,v]of MOTIVOS.map(m=>[m[0],soma(L.flatMap(l=>l.esp.filter(x=>x.m===c0(m)).map(x=>x.s)))]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1])){if(ac/es>=.8)break;ac+=v;const w=L.flatMap(l=>l.esp.filter(x=>x.m===c)),emp=soE(c,l=>soma(l.esp.filter(x=>x.m===c).map(x=>x.s)));
+  ac=0;for(const[c,v]of Object.keys(M).map(m=>[m,mv(m)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1])){if(ac/es>=.8)break;ac+=v;const w=L.flatMap(l=>l.esp.filter(x=>x.m===c)),emp=soE(c,l=>esperaDe(l.esp.filter(x=>x.m===c)));
    out.push({tipo:'Espera',proc:M[c][1],desc:'Motivo entre os que concentram 80% do tempo de espera',emp:emp.length+(emp.length===1?' empresa':' empresas')+'. Maiores: '+top(emp),freq:w.length+(w.length===1?' ocorrência':' ocorrências'),v,ev:pct(v/es)+' do tempo de espera; área envolvida: '+[...new Set(w.map(x=>x.a))].join(', '),imp:'Aumento do lead time, sem consumo de horas da equipe',sug:SUG_M[c],ac:ac/es})}
+  ac=0;for(const[c,v]of ORIGENS.map(o=>[o[0],soma(L.flatMap(l=>l.trab.filter(x=>x.org===o[0]).map(x=>x.s)))]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1])){if(ac/rt>=.8)break;ac+=v;const w=L.flatMap(l=>l.trab.filter(x=>x.org===c)),emp=soE(c,l=>soma(l.trab.filter(x=>x.org===c).map(x=>x.s)));
+   out.push({tipo:'Retrabalho',proc:O[c][1],desc:'Origem entre as que concentram 80% das horas de retrabalho',emp:emp.length+(emp.length===1?' empresa':' empresas')+'. Maiores: '+top(emp),freq:w.length+(w.length===1?' registro':' registros'),v,ev:pct(v/rt)+' do retrabalho; natureza: '+O[c][2]+'; etapas afetadas: '+[...new Set(w.map(x=>E[x.af][1]))].join(', '),imp:'Horas gastas para refazer o que já estava feito',sug:SUG_R[c],ac:ac/rt})}
   return out}
- const c0=m=>m[0];
  const textoCartao=g=>`**Processo afetado:** ${g.proc}\n**Descrição do problema:** ${g.desc}\n**Empresas impactadas:** ${g.emp}\n**Frequência:** ${g.freq}\n**Tempo consumido:** ${hm(g.v)}\n**Evidências:** ${g.ev}\n**Impacto operacional:** ${g.imp}\n\n**Causa raiz:** a investigar com a equipe\n**5 Porquês:** 1. / 2. / 3. / 4. / 5.\n**Ishikawa:** Método / Sistemas / Pessoas e capacitação / Documentos / Medição / Dependências externas\n\n**Solução proposta (sugestão inicial, a validar):** ${g.sug}\n**Responsável pela melhoria:**\n**Prazo:**\n**Benefício esperado:**\n**Resultado obtido:** preencher somente após a medição`;
  function diagnostico(L){
   const c=candidatos(L),out=[];
   if(L.length<30)out.push(h('div',{class:'msg'},`Base com ${L.length} fechamento(s). Trate os resultados como indícios até haver dados representativos.`));
   const reg=[...grupo(L,l=>l.reg+' '+l.comp)].flatMap(([k,v])=>{const m=mediana(v.map(l=>tot(l)));return v.length<4?[]:v.filter(l=>tot(l)>m*1.5).map(l=>[l.emp,l.comp,l.reg,hm(tot(l)),hm(m),String(l.reab)])});
-  out.push(h('p',{},'Candidatos a gargalo pela análise de Pareto: itens que somam até 80% das horas trabalhadas ou do tempo de espera. A causa raiz depende da análise com a equipe.'));
+  out.push(h('p',{},'Candidatos a gargalo pela análise de Pareto: itens que somam até 80% das horas trabalhadas, do tempo de espera ou do retrabalho. A causa raiz depende da análise com a equipe.'));
   out.push(...c.map(g=>{const b=h('button',{onclick:async()=>{const tx=textoCartao(g);try{await navigator.clipboard.writeText(tx);b.textContent='Texto copiado'}catch(e){const a=h('textarea',{rows:10},tx);b.replaceWith(a);a.select()}}},'Copiar texto para o cartão de melhoria');
    return h('div',{class:'garg'},h('h2',{},g.tipo+': '+g.proc),h('dl',{},[['Descrição',g.desc],['Empresas impactadas',g.emp],['Frequência',g.freq],['Tempo consumido',hm(g.v)+' (acumulado de '+pct(g.ac)+')'],['Evidências',g.ev],['Causa raiz','A investigar (5 Porquês e Ishikawa no cartão)'],['Impacto operacional',g.imp],['Sugestão inicial',g.sug]].map(x=>[h('dt',{},x[0]),h('dd',{},x[1])])),b)}));
   if(!c.length)out.push(h('p',{class:'muted'},'Sem registros para este filtro.'));
@@ -389,32 +490,35 @@ async function telaPainel(){
  const baixar=(nome,tipo,tx)=>{const a=h('a',{href:URL.createObjectURL(new Blob([tx],{type:tipo})),download:nome});document.body.append(a);a.click();a.remove()};
  function dados(L){
   const q=x=>{x=String(x);if(/^[=+\-@]/.test(x)&&!/^-?\d+(,\d+)?$/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'},dia=new Date().toISOString().slice(0,10);
-  const min=x=>(x/60).toFixed(1).replace('.',','),csv=()=>baixar('tempos_fechamento_'+dia+'.csv','text/csv;charset=utf-8','\ufeff'+[['Empresa','Competência','Regime','Responsável','Situação','Tipo','Colaborador ou área','Etapa ou motivo','Data e hora','Minutos','Justificativa ou observação','Registrado por'],...L.flatMap(l=>{const b=[l.emp,l.comp,l.reg,l.resp,SIT[l.est]];return[
-   ...l.trab.map(x=>[...b,x.j?'Ajuste manual':x.ab?'Trabalho em curso':'Trabalho',x.q,E[x.e][1],dhm(x.i),min(x.s),x.j||(x.n>1?x.n+' sessões agrupadas':''),x.por||x.q]),
-   ...l.esp.map(x=>[...b,'Espera',x.a,M[x.m][1],dhm(x.i),min(x.s),x.j||'',x.por||'']),
-   ...(l.reabs||[]).map(x=>[...b,'Reabertura',x.por,'',dhm(x.i),'0,0',x.j,x.por])]})].map(r=>r.map(q).join(';')).join('\r\n'));
+  const min=x=>(x/60).toFixed(1).replace('.',','),salvar=(nome,L)=>baixar(nome+'_'+dia+'.csv','text/csv;charset=utf-8','\ufeff'+L.map(r=>r.map(q).join(';')).join('\r\n')),B=l=>[l.emp,l.comp,l.reg,l.resp,SIT[l.est]],CB=['Empresa','Competência','Regime','Responsável','Situação'];
+  const trabF=l=>F.mo?retF(l):l.trab.filter(x=>!F.et||x.e===F.et||x.af===F.et);
+  const csv=()=>salvar('tempos_fechamento',[[...CB,'Tipo de tempo','Registro','Colaborador','Etapa','Motivo ou origem','Natureza ou área','Início','Fim','Minutos','Status','Providência','Observação ou justificativa','Registrado por'],...L.flatMap(l=>[
+   ...trabF(l).map(x=>[...B(l),TIPOS[tipoDe(x.e)],x.j?'Ajuste manual':x.ab?'Cronômetro em curso':x.n>1?x.n+' sessões agrupadas':'Cronômetro',x.q,E[x.af||x.e][1],x.e==='RET'?origem(x.org):x.pa?'Pausa: '+nomeDe(PAUSAS,x.pa):'',x.org&&O[x.org]?O[x.org][2]:'',dhm(x.i),x.j||x.ab||x.n>1?'':dhm(x.i+x.s),min(x.s),'','',x.j||'',x.por||x.q]),
+   ...espF(l).map(x=>[...B(l),'Espera','Impedimento',x.por,x.e?E[x.e][1]:'',M[x.m][1],x.a,dhm(x.i),x.ab?'':dhm(x.i+x.s),min(x.s),x.ab?'Em aberto':'Resolvido',prov(x),x.j||'',x.por||'']),
+   ...(F.mo||F.et?[]:(l.reabs||[])).map(x=>[...B(l),'Reabertura','Reabertura',x.por,'','','',dhm(x.i),'','0,0','','',x.j,x.por])])]);
+  const resumo=()=>salvar('resumo_fechamentos',[[...CB,'Início','Fim','Execução (min)','Revisão técnica (min)','Retrabalho (min)','Trabalhado (min)','% de retrabalho','Espera sem sobreposição (min)','Lead time (min)','Impedimentos','Impedimentos em aberto','Reaberturas','Ajustes manuais'],...L.map(l=>{const w=tot(l),r=tot(l,'RET'),v=tot(l,'REV');return[...B(l),dhm(l.ini),dhm(l.fim),min(w-r-v),min(v),min(r),min(w),w?(r/w*100).toFixed(1).replace('.',','):'0,0',min(esperaDe(l.esp)),min(l.lead||0),l.esp.length,l.esp.filter(x=>x.ab).length,l.reab,l.ajustes]})]);
   const fora=todas().length-L.length,qt=n=>n+(n===1?' fechamento':' fechamentos');
-  const arq=h('input',{type:'file',accept:'.json'});arq.addEventListener('change',async()=>{try{const j=JSON.parse(await arq.files[0].text());if(j.tipo!=='tempo-fechamentos'||!Array.isArray(j.linhas)||!j.linhas.every(l=>l&&typeof l.id==='string'&&typeof l.emp==='string'&&Array.isArray(l.trab)&&l.trab.every(x=>E[x.e]&&isFinite(x.s))&&Array.isArray(l.esp)&&l.esp.every(x=>M[x.m]&&isFinite(x.s))))throw 0;importadas=j.linhas;pintar()}catch(e){aviso='O arquivo não é um backup válido do Tempo dos Fechamentos.';pintar()}});
+  const arq=h('input',{type:'file',accept:'.json'});arq.addEventListener('change',async()=>{try{const j=JSON.parse(await arq.files[0].text());if(j.tipo!=='tempo-fechamentos'||!Array.isArray(j.linhas)||!j.linhas.every(l=>l&&typeof l.id==='string'&&typeof l.emp==='string'&&Array.isArray(l.trab)&&l.trab.every(x=>E[x.e]&&isFinite(x.s)&&(!x.af||E[x.af]))&&Array.isArray(l.esp)&&l.esp.every(x=>M[x.m]&&isFinite(x.s)&&(!x.e||E[x.e]))))throw 0;importadas=j.linhas;pintar()}catch(e){aviso='O arquivo não é um backup válido do Tempo dos Fechamentos.';pintar()}});
   return[h('p',{},'O painel lê os cartões abertos do quadro. Baixe o backup todo mês e antes de arquivar cartões; para comparar períodos antigos, carregue o backup.'),
-   h('div',{class:'acts',style:'margin-bottom:12px'},h('button',{class:'pri',onclick:()=>baixar('backup_tempos_'+dia+'.json','application/json',JSON.stringify({tipo:'tempo-fechamentos',gerado:new Date().toISOString(),linhas:todas()}))},'Baixar backup'),h('button',{onclick:csv},'Exportar para Excel (CSV)')),
-   h('div',{class:'msg'},'O Excel segue os filtros acima: '+qt(L.length)+' na exportação'+(fora?' e '+qt(fora)+' fora.'+(F.sit==='F'?' Para incluir os que estão em aberto, escolha "Todos" em Situação.':''):'.')+' O backup leva todos, sem filtro.'),
+   h('div',{class:'acts',style:'margin-bottom:12px'},h('button',{class:'pri',onclick:()=>baixar('backup_tempos_'+dia+'.json','application/json',JSON.stringify({tipo:'tempo-fechamentos',gerado:new Date().toISOString(),linhas:todas()}))},'Baixar backup'),h('button',{onclick:csv},'Exportar para Excel (CSV)'),h('button',{onclick:resumo},'Exportar resumo por fechamento (CSV)')),
+   h('div',{class:'msg'},'O Excel segue os filtros acima: '+qt(L.length)+' na exportação'+(fora?' e '+qt(fora)+' fora.'+(F.sit==='F'?' Para incluir os que estão em aberto, escolha "Todos" em Situação.':''):'.')+(F.et||F.mo?' Com filtro de etapa ou motivo, só os registros correspondentes entram no arquivo detalhado.':'')+' O backup leva todos, sem filtro. No arquivo detalhado, impedimentos simultâneos aparecem em linhas separadas; use o resumo para o total de espera.'),
    h('label',{style:'max-width:360px;margin-bottom:14px'},'Carregar backup',arq),
-   h('div',{class:'scroll'},tabela(['Empresa','Competência','Regime','Responsável','Situação','Trabalhado','Espera','Lead time','Reaberturas','Ajustes'],[...L].sort((a,b)=>porComp(b.comp,a.comp)||a.emp.localeCompare(b.emp,'pt-BR',{numeric:true})).map(l=>[l.emp,l.comp,l.reg,l.resp,SIT[l.est],hm(tot(l)),hm(soma(l.esp.map(x=>x.s))),dias(l.lead),l.reab,l.ajustes]),[5,6,7,8,9]))]}
+   h('div',{class:'scroll'},tabela(['Empresa','Competência','Regime','Responsável','Situação','Trabalhado','Espera','Lead time','Reaberturas','Ajustes'],[...L].sort((a,b)=>porComp(b.comp,a.comp)||a.emp.localeCompare(b.emp,'pt-BR',{numeric:true})).map(l=>[l.emp,l.comp,l.reg,l.resp,SIT[l.est],hm(tot(l)),hm(esperaDe(l.esp)),dias(l.lead),l.reab,l.ajustes]),[5,6,7,8,9]))]}
  const SIT={A:'Em andamento',P:'Pausado',I:'Impedido',F:'Finalizado',N:'Não iniciado'};let aviso='';
  function pintar(){
   const L=base(),ck=h('input',{type:'checkbox',checked:F.teste});ck.addEventListener('change',()=>{F.teste=ck.checked;pintar()});
   app.replaceChildren(h('div',{class:'top'},h('h1',{},'Tempo dos fechamentos contábeis'),h('button',{onclick:async e=>{e.target.disabled=true;await ler();pintar()}},'Atualizar')),
-   h('div',{class:'tabs',role:'tablist'},[['geral','Indicadores'],['diag','Diagnóstico'],['res','Antes e depois'],['dados','Dados e backup']].map(x=>h('button',{role:'tab','aria-selected':String(aba===x[0]),onclick:()=>{aba=x[0];pintar()}},x[1]))),
-   h('div',{class:'filters'},sel('Empresa','emp',uni('emp'),'Todas'),sel('Competência','comp',uni('comp',porComp),'Todas'),sel('Responsável pela carteira','resp',uni('resp')),sel('Regime tributário','reg',uni('reg')),sel('Etapa','et',ETAPAS.map(e=>[e[0],e[1]]),'Todas'),sel('Situação','sit',[['F','Somente finalizados'],['T','Todos']],null)),
+   h('div',{class:'tabs',role:'tablist'},[['geral','Indicadores'],['ocor','Impedimentos e retrabalho'],['alertas','Alertas'],['diag','Diagnóstico'],['res','Antes e depois'],['dados','Dados e backup']].map(x=>h('button',{role:'tab','aria-selected':String(aba===x[0]),onclick:()=>{aba=x[0];pintar()}},x[1]))),
+   h('div',{class:'filters'},sel('Empresa','emp',uni('emp'),'Todas'),sel('Competência','comp',uni('comp',porComp),'Todas'),sel('Responsável pela carteira','resp',uni('resp')),sel('Regime tributário','reg',uni('reg')),sel('Etapa','et',ETAPAS.map(e=>[e[0],e[1]]),'Todas'),sel('Motivo','mo',[...MOTIVOS.map(m=>['I:'+m[0],'Impedimento: '+m[1]]),...ORIGENS.map(o=>['R:'+o[0],'Retrabalho: '+o[1]])]),sel('Situação','sit',[['F','Somente finalizados'],['T','Todos']],null)),
    h('label',{class:'chk'},ck,'Incluir cartões de teste e piloto'),
    falhas?h('div',{class:'msg err'},falhas+' cartão(ões) não puderam ser lidos. Os totais podem estar incompletos.'):'',aviso?h('div',{class:'msg err'},aviso):'',
-   h('div',{},{geral,diag:diagnostico,res:resultados,dados}[aba](L)));aviso=''}
+   h('div',{},{geral,ocor:ocorrencias,alertas,diag:diagnostico,res:resultados,dados}[aba](L)));aviso=''}
  const tip=document.getElementById('tip'),most=e=>{const a=e.target.closest&&e.target.closest('[data-tip]');if(!a){tip.style.display='none';return}tip.textContent=a.getAttribute('data-tip');tip.style.display='block';const r=a.getBoundingClientRect(),x=e.clientX||r.left+40,y=e.clientY||r.bottom;tip.style.left=Math.min(x+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.min(y+12,innerHeight-tip.offsetHeight-8)+'px'};
  document.addEventListener('mousemove',most);document.addEventListener('focusin',most);
  try{await ler();pintar()}catch(e){app.replaceChildren(h('div',{class:'msg err'},'Não foi possível ler o quadro. Feche o painel e abra de novo.'))}
 }
 /* ===== Entrada ===== */
-window.TempoApp={Core,lerCartao,E,M,ETAPAS,MOTIVOS,BASE};
+window.TempoApp={Core,normalizar,uniao,paraLinha,lerCartao,E,M,ETAPAS,MOTIVOS,BASE};
 if(window.TrelloPowerUp){const v=new URLSearchParams(location.search).get('v')||window.TEMPO_VISTA;if(v==='cartao')telaCartao();else if(v==='painel')telaPainel();else conector()}
 </script>
 </body>
