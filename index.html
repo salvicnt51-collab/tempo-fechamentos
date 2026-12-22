@@ -161,7 +161,7 @@ const Core={
   if(min<0&&soma(Core.trab(d,t).filter(x=>x.u===a&&x.e===et).map(x=>x.s))+min*60<0)throw Error('O ajuste deixaria o tempo dessa etapa negativo.');
   if(d.i==null)d.i=t;
   d.m.push([a,et,min,t,b,just.trim().slice(0,120)]);},
- trab(d,t){return[...d.s.map(x=>({u:x[0],e:x[1],s:x[3],i:x[2]})),...d.o.map(x=>({u:x[0],e:x[1],s:Math.max(0,t-x[2]),i:x[2]})),...d.m.map(x=>({u:x[0],e:x[1],s:x[2]*60,i:x[3]}))]},
+ trab(d,t){return[...d.s.map(x=>({u:x[0],e:x[1],s:x[3],i:x[2],n:x[4]})),...d.o.map(x=>({u:x[0],e:x[1],s:Math.max(0,t-x[2]),i:x[2],ab:1})),...d.m.map(x=>({u:x[0],e:x[1],s:x[2]*60,i:x[3],por:x[4],j:x[5]}))]},
  total:(d,t)=>soma(Core.trab(d,t).map(x=>x.s)),
  espera:(d,t)=>soma(d.w.map(x=>x[3]))+(d.wo?Math.max(0,t-d.wo[2]):0),
  lead:(d,t)=>d.i==null?null:(d.f!=null?d.f:t)-d.i,
@@ -173,7 +173,7 @@ const Core={
   if(JSON.stringify(d).length>LIMITE_DADOS)throw Error('O cartão atingiu o limite de registros do Trello. Exporte o histórico no painel antes de continuar.');}
 };
 function lerCartao(c){
- const p=c.name.split('|').map(x=>x.trim()),lb=(c.labels||[]).map(l=>l.name||'');
+ const p=c.name.replace(/^\s*(TESTE|PILOTO)\s*\|/i,'').split('|').map(x=>x.trim()),lb=(c.labels||[]).map(l=>l.name||'');
  const cod=/^\d+$/.test(p[0])?p[0]:'';
  const m=/(?:^|\D)((?:0[1-9]|1[0-2])\/20\d\d)(?!\d)/.exec(c.name);
  const resp=lb.find(x=>/^RESP \|/.test(x));
@@ -307,7 +307,7 @@ const tabela=(cab,lin,dir=[])=>h('table',{},h('thead',{},h('tr',{},cab.map((c,i)
 
 /* ===== Painel ===== */
 function paraLinha(c,d,t){const i=lerCartao(c);return{id:c.id,cod:i.cod,emp:(i.cod?i.cod+' ':'')+i.empresa,comp:d.c||i.comp||'Sem competência',reg:i.regime,resp:i.resp,teste:i.teste,susp:i.suspenso,est:Core.estado(d),
- trab:Core.trab(d,t).map(x=>({q:d.u[x.u][1],e:x.e,s:x.s,i:x.i})),esp:[...d.w,...(d.wo?[[d.wo[0],d.wo[1],d.wo[2],t-d.wo[2]]]:[])].map(x=>({m:x[0],a:x[1],s:x[3],i:x[2]})),lead:Core.lead(d,t),reab:d.r.length,ajustes:d.m.length,ini:d.i,fim:d.f}}
+ trab:Core.trab(d,t).map(x=>({q:d.u[x.u][1],e:x.e,s:x.s,i:x.i,...(x.j?{j:x.j,por:d.u[x.por][1]}:x.ab?{ab:1}:x.n>1?{n:x.n}:{})})),esp:[...d.w,...(d.wo?[[d.wo[0],d.wo[1],d.wo[2],t-d.wo[2],d.wo[3],d.wo[4]]]:[])].map(x=>({m:x[0],a:x[1],s:x[3],i:x[2],j:x[5]||'',por:(d.u[x[4]]||[])[1]||''})),lead:Core.lead(d,t),reab:d.r.length,reabs:d.r.map(x=>({i:x[0],por:d.u[x[1]][1],j:x[2]})),ajustes:d.m.length,ini:d.i,fim:d.f}}
 const tot=(l,et)=>soma(l.trab.filter(x=>!et||x.e===et).map(x=>x.s));
 async function telaPainel(){
  const t=window.TrelloPowerUp.iframe(),app=document.getElementById('app');app.id='painel';
@@ -389,10 +389,15 @@ async function telaPainel(){
  const baixar=(nome,tipo,tx)=>{const a=h('a',{href:URL.createObjectURL(new Blob([tx],{type:tipo})),download:nome});document.body.append(a);a.click();a.remove()};
  function dados(L){
   const q=x=>{x=String(x);if(/^[=+\-@]/.test(x)&&!/^-?\d+(,\d+)?$/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'},dia=new Date().toISOString().slice(0,10);
-  const csv=()=>baixar('tempos_fechamento_'+dia+'.csv','text/csv;charset=utf-8','\ufeff'+[['Empresa','Competência','Regime','Responsável','Situação','Tipo','Colaborador ou área','Etapa ou motivo','Início','Minutos'],...L.flatMap(l=>{const b=[l.emp,l.comp,l.reg,l.resp,SIT[l.est]];return[...l.trab.map(x=>[...b,'Trabalho',x.q,E[x.e][1],dhm(x.i),(x.s/60).toFixed(1).replace('.',',')]),...l.esp.map(x=>[...b,'Espera',x.a,M[x.m][1],dhm(x.i),(x.s/60).toFixed(1).replace('.',',')])]})].map(r=>r.map(q).join(';')).join('\r\n'));
+  const min=x=>(x/60).toFixed(1).replace('.',','),csv=()=>baixar('tempos_fechamento_'+dia+'.csv','text/csv;charset=utf-8','\ufeff'+[['Empresa','Competência','Regime','Responsável','Situação','Tipo','Colaborador ou área','Etapa ou motivo','Data e hora','Minutos','Justificativa ou observação','Registrado por'],...L.flatMap(l=>{const b=[l.emp,l.comp,l.reg,l.resp,SIT[l.est]];return[
+   ...l.trab.map(x=>[...b,x.j?'Ajuste manual':x.ab?'Trabalho em curso':'Trabalho',x.q,E[x.e][1],dhm(x.i),min(x.s),x.j||(x.n>1?x.n+' sessões agrupadas':''),x.por||x.q]),
+   ...l.esp.map(x=>[...b,'Espera',x.a,M[x.m][1],dhm(x.i),min(x.s),x.j||'',x.por||'']),
+   ...(l.reabs||[]).map(x=>[...b,'Reabertura',x.por,'',dhm(x.i),'0,0',x.j,x.por])]})].map(r=>r.map(q).join(';')).join('\r\n'));
+  const fora=todas().length-L.length,qt=n=>n+(n===1?' fechamento':' fechamentos');
   const arq=h('input',{type:'file',accept:'.json'});arq.addEventListener('change',async()=>{try{const j=JSON.parse(await arq.files[0].text());if(j.tipo!=='tempo-fechamentos'||!Array.isArray(j.linhas)||!j.linhas.every(l=>l&&typeof l.id==='string'&&typeof l.emp==='string'&&Array.isArray(l.trab)&&l.trab.every(x=>E[x.e]&&isFinite(x.s))&&Array.isArray(l.esp)&&l.esp.every(x=>M[x.m]&&isFinite(x.s))))throw 0;importadas=j.linhas;pintar()}catch(e){aviso='O arquivo não é um backup válido do Tempo dos Fechamentos.';pintar()}});
   return[h('p',{},'O painel lê os cartões abertos do quadro. Baixe o backup todo mês e antes de arquivar cartões; para comparar períodos antigos, carregue o backup.'),
    h('div',{class:'acts',style:'margin-bottom:12px'},h('button',{class:'pri',onclick:()=>baixar('backup_tempos_'+dia+'.json','application/json',JSON.stringify({tipo:'tempo-fechamentos',gerado:new Date().toISOString(),linhas:todas()}))},'Baixar backup'),h('button',{onclick:csv},'Exportar para Excel (CSV)')),
+   h('div',{class:'msg'},'O Excel segue os filtros acima: '+qt(L.length)+' na exportação'+(fora?' e '+qt(fora)+' fora.'+(F.sit==='F'?' Para incluir os que estão em aberto, escolha "Todos" em Situação.':''):'.')+' O backup leva todos, sem filtro.'),
    h('label',{style:'max-width:360px;margin-bottom:14px'},'Carregar backup',arq),
    h('div',{class:'scroll'},tabela(['Empresa','Competência','Regime','Responsável','Situação','Trabalhado','Espera','Lead time','Reaberturas','Ajustes'],[...L].sort((a,b)=>porComp(b.comp,a.comp)||a.emp.localeCompare(b.emp,'pt-BR',{numeric:true})).map(l=>[l.emp,l.comp,l.reg,l.resp,SIT[l.est],hm(tot(l)),hm(soma(l.esp.map(x=>x.s))),dias(l.lead),l.reab,l.ajustes]),[5,6,7,8,9]))]}
  const SIT={A:'Em andamento',P:'Pausado',I:'Impedido',F:'Finalizado',N:'Não iniciado'};let aviso='';
