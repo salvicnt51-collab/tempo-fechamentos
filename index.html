@@ -185,13 +185,13 @@ const Core={
   d.wa.splice(d.wa.indexOf(w),1);d.w.push([w[0],w[1],w[2],Math.max(0,t-w[2]),w[3],w[4],w[5]||'',prov,txt,Core.uidx(d,m)]);},
  finalizar(d,t){if(d.i==null)throw Error('O fechamento ainda não foi iniciado.');if(d.f!=null)throw Error('Já finalizado.');if(d.wa.length)throw Error('Resolva os impedimentos em aberto antes de finalizar.');Core.pararTodos(d,t);d.f=t},
  reabrir(d,m,just,t){if(d.f==null)throw Error('O fechamento não está finalizado.');if((just||'').trim().length<10)throw Error('Escreva a justificativa (mínimo de 10 caracteres).');d.r.push([t,Core.uidx(d,m),just.trim().slice(0,120)]);d.f=null},
- // apaga os registros de teste e deixa a marca de quem apagou; a competência fica. A cópia para desfazer é guardada por quem chama
+ // apaga os registros de teste e deixa a marca de quem apagou. A cópia para desfazer é guardada por quem chama
  zerar(d,m,just,t){
   if(d.i==null)throw Error('Não há registros para zerar.');
   if(d.o.length)throw Error('Há cronômetro ativo neste cartão. Pause antes de zerar.');
   if((just||'').trim().length<10)throw Error('Escreva a justificativa (mínimo de 10 caracteres).');
   const z=[...(d.z||[]),[t,m.nome,just.trim().slice(0,120),Core.total(d,t)]].slice(-5);
-  Object.assign(d,Core.novo(),{c:d.c,p:d.p,z});},
+  Object.assign(d,Core.novo(),{p:d.p,z});},
  podeDesfazer:(d,copia)=>{const u=(d.z||[]).slice(-1)[0];return!!(u&&!u[4]&&d.i==null&&copia&&copia.q===u[0])},
  desfazer(d,copia){
   if(!Core.podeDesfazer(d,copia))throw Error('Só é possível desfazer a última limpeza, antes de um novo registro no cartão.');
@@ -310,7 +310,7 @@ async function telaCartao(){
   if(!pode())out.push(h('p',{class:'muted'},'Você pode consultar, mas não registrar tempo neste cartão.'));
   else if(aba)out.push(formulario(n,minha));
   else{
-   if(!d.c&&e==='N'){const i=h('input',{placeholder:'MM/AAAA',inputmode:'numeric',maxlength:7});out.push(h('div',{class:'row'},h('label',{},'Competência do fechamento',i),btn('Salvar competência',()=>fazer(()=>gravar(t,null,x=>{const v=i.value.trim();if(!compOk(v))throw Error('Informe a competência no formato MM/AAAA.');x.c=v})),true)))}
+   if(!d.c&&e==='N'){const i=h('input',{placeholder:'MM/AAAA',inputmode:'numeric',maxlength:7});out.push(h('div',{class:'row'},h('label',{},'Competência do fechamento',i),btn('Salvar competência',()=>fazer(()=>gravar(t,null,x=>{const v=i.value.trim();if(!compOk(v))throw Error('Informe a competência no formato MM/AAAA.');x.c=v})),true)));if(d.z)out.push(h('div',{class:'acts'},btn('Histórico',()=>{aba={tipo:'hist'};pintar()})))}
    else if(e==='F')out.push(h('div',{class:'acts'},btn('Reabrir',()=>{aba={tipo:'reabrir'};pintar()}),btn('Ajuste manual',abrirAjuste),btn('Histórico',()=>{aba={tipo:'hist'};pintar()})));
    else{
     const falta=x.et==='RET'&&!O[x.org],mudar=y=>{esc=y;if(minha&&!(y.et==='RET'&&!O[y.org]))return trocar(y);pintar()};
@@ -363,7 +363,7 @@ async function telaCartao(){
     h('div',{class:'acts'},btn('Finalizar contagem',()=>{const R=z.ler();enviar(()=>gravar(t,null,x=>{resolverTodos(x,R);Core.finalizar(x,agora())}),limpaAtivo)},true),voltar()))}
   if(T==='reabrir'){const j=h('input',{maxlength:120});return h('div',{class:'panel'},h('label',{},'Justificativa da reabertura',j),h('div',{class:'acts'},btn('Reabrir fechamento',()=>enviar(()=>gravar(t,null,x=>Core.reabrir(x,mem,j.value,agora()))),true),voltar()))}
   if(T==='zerar'){const j=h('input',{maxlength:120,placeholder:'Ex.: Teste de 22/12, sem trabalho real'}),k=h('input',{type:'checkbox'});
-   return h('div',{class:'panel'},h('div',{class:'msg'},'Apaga deste cartão todas as sessões, impedimentos, ajustes e reaberturas ('+hms(Core.total(d,n))+' no total). Use só em registros de teste. Se houver trabalho real misturado, use o ajuste manual.'),
+   return h('div',{class:'panel'},h('div',{class:'msg'},'Apaga deste cartão todas as sessões, impedimentos, ajustes e reaberturas, além da competência informada ('+hms(Core.total(d,n))+' no total). Use só em registros de teste. Se houver trabalho real misturado, use o ajuste manual.'),
     h('label',{},'Justificativa',j),h('label',{class:'chk'},k,'Confirmo que todos os registros deste cartão são de teste'),
     h('div',{class:'acts'},btn('Zerar registros',()=>enviar(async()=>{
      if(!k.checked)throw Error('Marque a confirmação para zerar.');
