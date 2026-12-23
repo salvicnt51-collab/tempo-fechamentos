@@ -144,6 +144,7 @@ const compOk=c=>/^(0[1-9]|1[0-2])\/20\d\d$/.test(c||'');
  d.c competência · d.u [[idMembro,nome]] · d.s sessões [u,etapa,início,duração,nº,pausa,origem,etapa afetada] · d.o sessões abertas [u,etapa,início,origem,etapa afetada]
  d.w impedimentos resolvidos [motivo,área,início,duração,u,obs,etapa,providência,complemento,u que resolveu] · d.wa em aberto [motivo,área,início,u,obs,etapa]
  d.m ajustes [u,etapa,minutos,quando,autor,justificativa,origem,etapa afetada] · d.i início · d.f fim · d.r reaberturas [quando,u,justificativa] · d.p últimas operações
+ d.z limpezas de teste [quando,nome,justificativa,segundos apagados,1 se foi desfeita]; não entram em nenhum indicador.
  d.wo é o formato antigo, de um impedimento só; normalizar() converte sem perder o registro. Retrabalho é a etapa RET com origem e etapa afetada. */
 const normalizar=d=>{if(!d.wa)d.wa=[];if(d.wo){d.wa.push(d.wo);d.wo=null}return d};
 const TIPOS={EXE:'Execução',REV:'Revisão técnica',RET:'Retrabalho'}, tipoDe=e=>e==='REV'||e==='RET'?e:'EXE';
@@ -184,6 +185,17 @@ const Core={
   d.wa.splice(d.wa.indexOf(w),1);d.w.push([w[0],w[1],w[2],Math.max(0,t-w[2]),w[3],w[4],w[5]||'',prov,txt,Core.uidx(d,m)]);},
  finalizar(d,t){if(d.i==null)throw Error('O fechamento ainda não foi iniciado.');if(d.f!=null)throw Error('Já finalizado.');if(d.wa.length)throw Error('Resolva os impedimentos em aberto antes de finalizar.');Core.pararTodos(d,t);d.f=t},
  reabrir(d,m,just,t){if(d.f==null)throw Error('O fechamento não está finalizado.');if((just||'').trim().length<10)throw Error('Escreva a justificativa (mínimo de 10 caracteres).');d.r.push([t,Core.uidx(d,m),just.trim().slice(0,120)]);d.f=null},
+ // apaga os registros de teste e deixa a marca de quem apagou; a competência fica. A cópia para desfazer é guardada por quem chama
+ zerar(d,m,just,t){
+  if(d.i==null)throw Error('Não há registros para zerar.');
+  if(d.o.length)throw Error('Há cronômetro ativo neste cartão. Pause antes de zerar.');
+  if((just||'').trim().length<10)throw Error('Escreva a justificativa (mínimo de 10 caracteres).');
+  const z=[...(d.z||[]),[t,m.nome,just.trim().slice(0,120),Core.total(d,t)]].slice(-5);
+  Object.assign(d,Core.novo(),{c:d.c,p:d.p,z});},
+ podeDesfazer:(d,copia)=>{const u=(d.z||[]).slice(-1)[0];return!!(u&&!u[4]&&d.i==null&&copia&&copia.q===u[0])},
+ desfazer(d,copia){
+  if(!Core.podeDesfazer(d,copia))throw Error('Só é possível desfazer a última limpeza, antes de um novo registro no cartão.');
+  const z=d.z.map((x,i)=>i===d.z.length-1?[...x.slice(0,4),1]:x);Object.assign(d,normalizar(JSON.parse(JSON.stringify(copia.d))),{p:d.p,z});},
  ajustar(d,alvo,et,min,just,autor,t,org,af){
   Core.valida(et,org,af);
   if(!Number.isInteger(min)||!min||Math.abs(min)>6000)throw Error('Informe os minutos, positivos ou negativos, sem zero.');
@@ -213,7 +225,7 @@ function lerCartao(c){
 }
 
 /* ===== Acesso ao Trello ===== */
-const K='tempo',ATIVO='ativo';
+const K='tempo',ATIVO='ativo',COPIA='zerado';
 const lerD=async(t,id)=>{const d=await t.get(id||'card','shared',K);return d&&d.v?normalizar(d):Core.novo()};
 const lerLim=async t=>{try{return{...LIMITES,...(await t.get('board','shared','limites')||{})}}catch(e){return{...LIMITES}}};
 async function gravar(t,id,fn){ // relê antes de gravar e confere depois, porque o Trello não trava gravações simultâneas
@@ -226,6 +238,7 @@ async function gravar(t,id,fn){ // relê antes de gravar e confere depois, porqu
  }
  throw Error('Outra pessoa gravou ao mesmo tempo. Confira o histórico e tente de novo.');
 }
+const ehAdmin=async(t,id)=>{try{return((await t.board('memberships')).memberships||[]).some(x=>x.idMember===id&&x.memberType==='admin')}catch(e){return false}};
 const eu=async t=>{const m=await t.member('id','fullName','username');const n=(m.fullName||m.username||'Sem nome').trim().split(/\s+/);return{id:m.id,nome:n.length>1?n[0]+' '+n[n.length-1]:n[0]}};
 async function outroAtivo(t,idCartao,meuId){
  const a=await t.get('member','private',ATIVO);if(!a||a.id===idCartao)return null;
@@ -252,9 +265,9 @@ const ICONE='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.
 /* ===== Tela do cartão ===== */
 async function telaCartao(){
  const t=window.TrelloPowerUp.iframe(),app=document.getElementById('app');app.id='cartao';
- let tam=0,d,mem,card,info,aba=null,erro='',ocup=false,esc=null,equipe=[],lim=LIMITES;
+ let tam=0,d,mem,card,info,aba=null,erro='',ocup=false,esc=null,equipe=[],lim=LIMITES,admin=false,copia=null;
  const pode=()=>{const c=t.getContext();return!c.permissions||c.permissions.card==='write'};
- const carregar=async()=>{[d,mem,card,lim]=await Promise.all([lerD(t),eu(t),t.card('id','name','labels'),lerLim(t)]);info=lerCartao(card);if(!d.c&&info.comp)d.c=info.comp};
+ const carregar=async()=>{[d,mem,card,lim,copia]=await Promise.all([lerD(t),eu(t),t.card('id','name','labels'),lerLim(t),t.get('card','private',COPIA).catch(()=>null)]);admin=await ehAdmin(t,mem.id);info=lerCartao(card);if(!d.c&&info.comp)d.c=info.comp};
  const fazer=async(fn,fim)=>{if(ocup)return;ocup=true;erro='';pintar();
   try{await fn();if(fim)await fim();aba=null}catch(e){if(!e.troca)erro=e.message||'Não foi possível gravar. Tente de novo.'}
   await carregar();ocup=false;pintar()};
@@ -349,6 +362,15 @@ async function telaCartao(){
     d.wa.length?h('div',{class:'msg'},'Há impedimento em aberto. Informe como cada um foi resolvido para finalizar.'):null,z.el,
     h('div',{class:'acts'},btn('Finalizar contagem',()=>{const R=z.ler();enviar(()=>gravar(t,null,x=>{resolverTodos(x,R);Core.finalizar(x,agora())}),limpaAtivo)},true),voltar()))}
   if(T==='reabrir'){const j=h('input',{maxlength:120});return h('div',{class:'panel'},h('label',{},'Justificativa da reabertura',j),h('div',{class:'acts'},btn('Reabrir fechamento',()=>enviar(()=>gravar(t,null,x=>Core.reabrir(x,mem,j.value,agora()))),true),voltar()))}
+  if(T==='zerar'){const j=h('input',{maxlength:120,placeholder:'Ex.: Teste de 22/12, sem trabalho real'}),k=h('input',{type:'checkbox'});
+   return h('div',{class:'panel'},h('div',{class:'msg'},'Apaga deste cartão todas as sessões, impedimentos, ajustes e reaberturas ('+hms(Core.total(d,n))+' no total). Use só em registros de teste. Se houver trabalho real misturado, use o ajuste manual.'),
+    h('label',{},'Justificativa',j),h('label',{class:'chk'},k,'Confirmo que todos os registros deste cartão são de teste'),
+    h('div',{class:'acts'},btn('Zerar registros',()=>enviar(async()=>{
+     if(!k.checked)throw Error('Marque a confirmação para zerar.');
+     const q=agora(),x=await lerD(t),antes=JSON.stringify({...x,z:0,p:0});
+     Core.zerar(JSON.parse(JSON.stringify(x)),mem,j.value,q);
+     await t.set('card','private',COPIA,{q,d:{...x,z:[],p:[]}});
+     await gravar(t,null,y=>{if(JSON.stringify({...y,z:0,p:0})!==antes)throw Error('O cartão recebeu um registro novo agora. Confira o histórico antes de zerar.');Core.zerar(y,mem,j.value,q)})}),true),voltar()))}
   if(T==='aj'){const x=aba.x||(aba.x={et:'DOC'}),q=h('select',{},equipe.map(x=>h('option',{value:x.id},x.nome))),i=h('input',{type:'number',step:1,placeholder:'Ex.: 30 ou -15'}),j=h('input',{maxlength:120});q.value=aba.q||mem.id;i.value=aba.i||'';j.value=aba.j||'';
    const guarda=y=>{Object.assign(aba,{x:y,q:q.value,i:i.value,j:j.value});pintar()};
    return h('div',{class:'panel'},h('div',{class:'row'},h('label',{},'Colaborador',q),escolha(x,guarda),h('label',{},'Minutos (negativo reduz)',i)),h('label',{},'Justificativa',j),
@@ -361,8 +383,10 @@ async function telaCartao(){
    ...d.w.map(x=>[x[2],d.u[x[4]][1],M[x[0]][1]+' ('+x[1]+')',hm(x[3]),'Impedimento resolvido em '+dhm(x[2]+x[3])+(x[7]?'. '+nomeDe(PROVIDENCIAS,x[7]):'')+(x[8]?': '+x[8]:'')+(x[5]?'. Obs.: '+x[5]:'')]),
    ...d.wa.map(x=>[x[2],d.u[x[3]][1],M[x[0]][1]+' ('+x[1]+')','em curso','Impedimento em aberto'+(x[4]?'. Obs.: '+x[4]:'')]),
    ...d.m.map(x=>[x[3],d.u[x[0]][1],N(x[1],x[6],x[7]),hm(x[2]*60),'Ajuste por '+d.u[x[4]][1]+': '+x[5]]),
-   ...d.r.map(x=>[x[0],d.u[x[1]][1],'Reabertura','',x[2]]),...(d.f!=null?[[d.f,'','Finalização','','']]:[])].sort((a,b)=>b[0]-a[0]);
-  return h('div',{class:'panel'},L.length?h('div',{class:'scroll',style:'max-height:260px'},tabela(['Data','Colaborador','Etapa ou evento','Tempo','Registro'],L.map(x=>[dhm(x[0]),...x.slice(1)]),[3])):h('div',{class:'muted'},'Nenhum registro ainda.'),h('div',{class:'acts'},voltar()));
+   ...d.r.map(x=>[x[0],d.u[x[1]][1],'Reabertura','',x[2]]),...(d.z||[]).map(x=>[x[0],x[1],'Registros de teste zerados',hms(x[3]),x[2]+(x[4]?' (limpeza desfeita)':'')]),...(d.f!=null?[[d.f,'','Finalização','','']]:[])].sort((a,b)=>b[0]-a[0]);
+  return h('div',{class:'panel'},L.length?h('div',{class:'scroll',style:'max-height:260px'},tabela(['Data','Colaborador','Etapa ou evento','Tempo','Registro'],L.map(x=>[dhm(x[0]),...x.slice(1)]),[3])):h('div',{class:'muted'},'Nenhum registro ainda.'),h('div',{class:'acts'},voltar(),
+   admin&&pode()&&d.i!=null?btn('Zerar registros de teste',()=>{aba={tipo:'zerar'};pintar()}):null,
+   admin&&pode()&&Core.podeDesfazer(d,copia)?btn('Desfazer limpeza',()=>enviar(()=>gravar(t,null,x=>Core.desfazer(x,copia)))):null));
  }
  await carregar();pintar();
  setInterval(()=>{const c=document.getElementById('clk');if(c&&d.o.length)c.textContent=hms(Core.total(d,agora()))},1000);
@@ -384,7 +408,7 @@ async function telaPainel(){
  let linhas=[],parados=[],falhas=0,importadas=[],aba='geral',lim=LIMITES,coord=false;const F={emp:'',comp:'',resp:'',reg:'',et:'',mo:'',sit:'F',teste:false},R={corte:'',emp:''};
  async function ler(){
   const cs=await t.cards('id','name','labels','due','dueComplete'),n=agora();linhas=[];parados=[];falhas=0;lim=await lerLim(t);
-  try{const[b,m]=await Promise.all([t.board('memberships'),t.member('id')]);coord=(b.memberships||[]).some(x=>x.idMember===m.id&&x.memberType==='admin')}catch(e){coord=false}
+  coord=await ehAdmin(t,(await t.member('id')).id);
   for(let i=0;i<cs.length;i+=20)await Promise.all(cs.slice(i,i+20).map(async c=>{try{const d=await t.get(c.id,'shared',K);if(d&&d.v&&d.i!=null)linhas.push(paraLinha(c,d,n));else if(c.due&&!c.dueComplete&&!lerCartao(c).modelo)parados.push(paraLinha(c,Core.novo(),n))}catch(e){falhas++}}));
  }
  const todas=()=>{const m=new Map();for(const l of importadas)m.set(l.id+l.comp,l);for(const l of linhas)m.set(l.id+l.comp,l);return[...m.values()].filter(l=>!l.susp)};
