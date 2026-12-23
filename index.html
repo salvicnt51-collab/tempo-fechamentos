@@ -401,7 +401,7 @@ async function telaCartao(){
  const abrirAjuste=async()=>{try{const b=await t.board('members');equipe=(b.members||[]).map(m=>{const n=(m.fullName||m.username||'').trim().split(/\s+/);return{id:m.id,nome:n.length>1?n[0]+' '+n[n.length-1]:n[0]}})}catch(e){equipe=[]}if(!equipe.some(x=>x.id===mem.id))equipe.unshift(mem);aba={tipo:'aj'};pintar()};
  const voltar=()=>btn('Voltar',()=>{aba=null;erro='';pintar()});
  // ações que mantêm o formulário aberto quando a validação falha
- const campos=()=>[...app.querySelectorAll('.panel input,.panel select')];
+ const campos=()=>[...app.querySelectorAll('.panel input,.panel select,.panel textarea')];
  const enviar=async(fn,fim)=>{const a=aba,v=campos().map(x=>[x.value,x.checked]);await fazer(fn,fim);if(erro){aba=a;pintar();campos().forEach((x,i)=>{if(v[i]&&x.type!=='file'){x.value=v[i][0];x.checked=v[i][1]}})}};
  // lista de impedimentos em aberto com a providência; ler() devolve o que será resolvido
  function abertos(obrig){
@@ -462,6 +462,7 @@ async function telaCartao(){
  }
  await carregar();pintar();
  setInterval(()=>{const c=document.getElementById('clk');if(c&&d.o.length)c.textContent=hms(Core.total(d,agora()))},1000);
+ app.addEventListener('toggle',ajustar,true); // abrir ou fechar um detalhe muda a altura
  t.render(async()=>{if(ocup||aba)return;await carregar();pintar()});
 }
 function linhasHist(d){
