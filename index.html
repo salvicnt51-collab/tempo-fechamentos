@@ -329,7 +329,7 @@ const Hib={
  // passivo: passou o último dia do mês seguinte à competência, qualquer que seja o prazo. Antes disso vale o prazo do cartão, comparado por dia; sem prazo, não se presume
  situacao:(comp,ref,due)=>!compOk(comp)?'':mesDe(compDe(ref))-mesDe(comp)>1?'PASSIVO':due==null?'SEM_PRAZO':diaDe(ref)>diaDe(due)?'ATRASO':'PRAZO',
  // situação gravada na primeira conclusão; registro sem a marca é calculado pela data em que terminou
- naConclusao:l=>l.st&&l.st.length?l.st[0]:l.est==='F'?[l.fim,Hib.situacao(l.comp,l.fim,l.due)]:null,
+ naConclusao:l=>l.st&&l.st.length?l.st[0]:l.est==='F'&&l.fim!=null?[l.fim,Hib.situacao(l.comp,l.fim,l.due)]:null,
  nivel:p=>p>=.95?95:p>=.85?85:p>=.7?70:0,
  // política de arquivamento: finalizado, com histórico confirmado na ficha, há pelo menos N dias e com backup posterior à conclusão
  arquivaveis:(L,{dias,backup,agora})=>L.filter(x=>x.ok&&x.d.f!=null&&!x.d.o.length&&agora-x.d.f>=dias*86400&&backup!=null&&backup>x.d.f),
@@ -406,9 +406,9 @@ const ICONE='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.
 /* ===== Tela do cartão ===== */
 async function telaCartao(){
  const t=window.TrelloPowerUp.iframe(REST),app=document.getElementById('app');app.id='cartao';
- let tam=0,d,mem,card,info,rep=0,nota='',aba=null,erro='',ocup=false,esc=null,equipe=[],lim=LIMITES,admin=false,copia=null;
+ let tam=0,d,mem,card,info,rep=0,nota='',aba=null,erro='',ocup=false,esc=null,equipe=[],lim=LIMITES,admin=false,copia=null,entr=null;
  const pode=()=>{const c=t.getContext();return!c.permissions||c.permissions.card==='write'};
- const carregar=async()=>{[d,mem,card,lim,copia]=await Promise.all([lerD(t),eu(t),t.card('id','name','labels','due'),lerLim(t),t.get('card','private',COPIA).catch(()=>null)]);admin=await ehAdmin(t,mem.id);info=lerCartao(card);if(!d.c&&info.comp)d.c=info.comp;rep=0;if(info.chave)try{rep=(await t.cards('id','name')).filter(c=>c.id!==card.id&&(i=>i.chave&&Hib.id(i)===Hib.id(info))(lerCartao(c))).length}catch(e){}};
+ const carregar=async()=>{[d,mem,card,lim,copia]=await Promise.all([lerD(t),eu(t),t.card('id','name','desc','labels','due','dueComplete'),lerLim(t),t.get('card','private',COPIA).catch(()=>null)]);admin=await ehAdmin(t,mem.id);info=lerCartao(card);entr=null;if(info.chave&&d.i==null)try{entr=entregue(card,(await t.list('name')).name)}catch(e){}if(!d.c&&info.comp)d.c=info.comp;rep=0;if(info.chave)try{rep=(await t.cards('id','name')).filter(c=>c.id!==card.id&&(i=>i.chave&&Hib.id(i)===Hib.id(info))(lerCartao(c))).length}catch(e){}};
  const naFicha=async()=>{nota='';if(!info.chave)return;if(!Api.ligada()){nota='O histórico será guardado na ficha pelo painel, antes do arquivamento.';return}try{await Ficha.guardar(t,Ficha.achar(await t.cards('id','name','labels','attachments'),info),await lerD(t),mem.nome);nota='Histórico guardado na ficha da empresa.'}catch(e){nota='O fechamento foi finalizado, mas o histórico ainda não está na ficha: '+e.message}};
  const fazer=async(fn,fim)=>{if(ocup)return;ocup=true;erro='';pintar();
   try{await fn();if(fim)await fim();aba=null}catch(e){if(!e.troca)erro=e.message||'Não foi possível gravar. Tente de novo.'}
@@ -452,6 +452,7 @@ async function telaCartao(){
   if(erro)out.push(h('div',{class:'msg err',role:'alert'},erro));
   if(longa&&!aba)out.push(h('div',{class:'msg'},'Seu cronômetro está ligado há mais de '+lim.cron+' horas. Ao pausar, confirme o tempo efetivamente trabalhado.'));
   if(rep)out.push(h('div',{class:'msg err'},'Há outro cartão aberto para esta mesma competência. Confira com a coordenação qual deve permanecer antes de registrar tempo.'));
+  if(entr&&d.i==null)out.push(h('div',{class:'msg'},entr.fim==null?'Competência dispensada. Não é preciso registrar tempo.':'Competência já entregue, sem tempo de cronômetro. Não é preciso registrar tempo.'));
   if(nota&&!aba)out.push(h('div',{class:'msg'},nota));
   if(!aba&&d.c&&info.comp&&info.comp!==d.c)out.push(h('div',{class:'msg'},'O título do cartão indica '+info.comp+', mas os registros atuais são de '+d.c+(info.chave?'. Corrija o título: cada cartão guarda uma só competência.':'. Para mudar sem perder o histórico, use Trocar competência.')));
   if(!pode())out.push(h('p',{class:'muted'},'Você pode consultar, mas não registrar tempo neste cartão.'));
@@ -562,6 +563,13 @@ function aprova(l){
   ra=(l.reabs||[]).filter(r=>r.i>=p&&(y=>!y.length||y.some(erro))(rt.filter(x=>x.i>=r.i))),r0=Math.min(...ra.map(r=>r.i));
  return!cor.length&&!ra.length?{ok:true}:{ok:false,revisto:ra.length&&!cor.some(x=>x.i<r0)?r0:null}}
 function paraLinha(c,d,t){const l=paraLinha0(c,d,t);l.apr=aprova(l);return l}
+// competência já entregue antes do uso do cronômetro: lista Concluído, prazo marcado como concluído e a data (ou "dispensada") na descrição.
+// conta como concluída, sem horas; não entra em tempo, lead time, revisão nem retrabalho. Faltando qualquer condição, continua pendente
+const ENTREGA=/^[\s*_-]*Data de conclusão:[\s*_]*(?:(\d\d)\/(\d\d)\/(20\d\d)|(dispensada))[\s*_.]*$/im;
+function entregue(c,lista){
+ if(!c.dueComplete||!/^Concluído/i.test(lista||'')||!lerCartao(c).chave)return null;const m=ENTREGA.exec(c.desc||'');if(!m)return null;if(m[4])return{fim:null};
+ const t=Date.UTC(+m[3],m[2]-1,+m[1],15),x=new Date(t);return x.getUTCDate()===+m[1]&&x.getUTCMonth()===m[2]-1&&t/1000-BASE<=agora()+43200?{fim:t/1000-BASE}:null}
+function semRegistro(c,lista,t){const l=paraLinha(c,Core.novo(),t),e=entregue(c,lista);return e?{...l,est:'F',semCron:1,fim:e.fim,venc:null}:l}
 function paraLinha0(c,d,t){normalizar(d);const i=lerCartao(c),U=k=>(d.u[k]||[])[1]||'';return{id:c.id,chave:i.chave,tipo:i.tipo,cod:i.cod,emp:(i.cod?i.cod+' ':'')+i.empresa,comp:d.c||i.comp||'Sem competência',reg:i.regime,resp:d.f!=null&&((d.st||[]).slice(-1)[0]||[])[3]||i.resp,teste:i.teste,susp:i.suspenso,est:Core.estado(d),
  trab:Core.trab(d,t).map(x=>({q:U(x.u),e:x.e,s:x.s,i:x.i,...(x.org?{org:x.org,af:x.af}:{}),...(x.pa?{pa:x.pa}:{}),...(x.j?{j:x.j,por:U(x.por)}:x.ab?{ab:1}:x.n>1?{n:x.n}:{})})),
  esp:[...d.w.map(x=>({m:x[0],a:x[1],cat:catDe(x[0],x[1]),i:x[2],s:x[3],por:U(x[4]),j:x[5]||'',e:x[6]||'',pv:x[7]||'',pt:x[8]||'',rp:U(x[9])})),...d.wa.map(x=>({m:x[0],a:x[1],cat:catDe(x[0],x[1]),i:x[2],s:Math.max(0,t-x[2]),por:U(x[3]),j:x[4]||'',e:x[5]||'',ab:1}))],
@@ -575,12 +583,12 @@ async function telaPainel(){
  app.replaceChildren(h('p',{},'Lendo os registros dos cartões…'));
  let cartoes=[],listas=new Map(),lidos=0,pend=[],mod={h:false},token=false,linhas=[],parados=[],falhas=0,importadas=[],crus=[],quadro=new Map(),faltam=[],doBackup=null,colado='',aba='geral',lim=LIMITES,coord=false;const F={emp:'',comp:'',resp:'',reg:'',et:'',mo:'',sit:'F',teste:false},R={corte:'',emp:''};
  async function ler(){
-  const cs=await t.cards('id','name','labels','due','dueComplete','attachments','url','idList'),n=agora();cartoes=cs;const qs=cs.filter(c=>!ehApoio(c));try{listas=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){listas=new Map()}pend=[];mod=await lerModelo(t);if(Api.ligada())try{token=!!await Api.token(t)}catch(e){token=false}faltam=[];linhas=[];parados=[];crus=[];quadro=new Map();falhas=0;lim=await lerLim(t);
+  const cs=await t.cards('id','name','desc','labels','due','dueComplete','attachments','url','idList'),n=agora();cartoes=cs;const qs=cs.filter(c=>!ehApoio(c));try{listas=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){listas=new Map()}pend=[];mod=await lerModelo(t);if(Api.ligada())try{token=!!await Api.token(t)}catch(e){token=false}faltam=[];linhas=[];parados=[];crus=[];quadro=new Map();falhas=0;lim=await lerLim(t);
   coord=await ehAdmin(t,(await t.member('id')).id);
   for(let i=0;i<qs.length;i+=20)await Promise.all(qs.slice(i,i+20).map(async c=>{try{const d=await t.get(c.id,'shared',K),tem=!!(d&&d.v&&d.i!=null);quadro.set(c.id,{nome:c.name,tem});const g=Hist.de(c.attachments),atual=tem?d.c||lerCartao(c).comp:'';
    for(const[k,o]of g.m)if(k!==atual){crus.push({id:c.id,nome:c.name,ant:o.n,d:JSON.parse(JSON.stringify(o.d))});linhas.push({...paraLinha(c,o.d,n),venc:null,ant:o.n})}
    const some=((d&&d.h)||[]).map(x=>x[0]).filter(k=>k!==atual&&!g.m.has(k));if(some.length||g.ruins)faltam.push(c.name+(some.length?' ('+some.join(', ')+')':' (anexo ilegível)'));
-   if(tem){crus.push({id:c.id,nome:c.name,d:JSON.parse(JSON.stringify(d))});linhas.push(paraLinha(c,d,n))}else{if(lerCartao(c).chave)pend.push(paraLinha(c,Core.novo(),n));if(c.due&&!c.dueComplete&&!lerCartao(c).modelo)parados.push(paraLinha(c,Core.novo(),n))}}catch(e){falhas++}}));
+   if(tem){crus.push({id:c.id,nome:c.name,d:JSON.parse(JSON.stringify(d))});linhas.push(paraLinha(c,d,n))}else{if(lerCartao(c).chave)pend.push(semRegistro(c,listas.get(c.idList),n));if(c.due&&!c.dueComplete&&!lerCartao(c).modelo)parados.push(paraLinha(c,Core.novo(),n))}}catch(e){falhas++}}));
  }
  const todas=()=>Hib.unir([...importadas.map(l=>({...l,imp:1})),...linhas]).L.filter(l=>!l.susp).map(l=>{if(!l.imp)return l;const{imp,...x}=l;return x});
  // motivo: 'I:código' é impedimento, 'R:código' é origem de retrabalho
@@ -751,7 +759,8 @@ async function telaPainel(){
   const mi=h('input',{value:P.mes,maxlength:7,'aria-label':'Mês de trabalho'});mi.addEventListener('change',()=>{if(compOk(mi.value.trim()))P.mes=mi.value.trim();pintar()});
   const out=[h('p',{},'Empresas e competências são contadas separadamente. Uma empresa com cinco competências concluídas conta como uma empresa e cinco competências. Esta aba ignora os filtros de etapa, motivo e situação.'),h('div',{class:'row',style:'max-width:220px'},h('label',{},'Mês de trabalho',mi)),
    h('div',{class:'kpis num'},[['Empresas trabalhadas',emp(tr)],['Competências trabalhadas',tr.length],['Competências concluídas',conc.length],['Pendentes: corrente',q(pe,'CORRENTE')],['Pendentes: passivo',q(pe,'PASSIVO')],['Reabertas em aberto',pe.filter(l=>l.reab).length],['Pendente mais antiga',velha(pe)]].map(x=>h('div',{},h('span',{class:'muted'},x[0]),h('b',{},x[1])))),
-   h('p',{class:'muted'},'Trabalhadas: com tempo registrado no mês. Concluídas: pela data da primeira conclusão, com a situação daquele dia; reabrir não conta de novo. Pendentes: posição de hoje, inclusive as não iniciadas. Passivo: não concluída até o último dia do mês seguinte à competência.')];
+   h('p',{class:'muted'},'Trabalhadas: com tempo registrado no mês. Concluídas: pela data da primeira conclusão, com a situação daquele dia; reabrir não conta de novo. Pendentes: posição de hoje, inclusive as não iniciadas. Passivo: não concluída até o último dia do mês seguinte à competência.'),
+   (v=>v.length?h('p',{class:'muted'},'Entregues sem uso do cronômetro: '+v.length+(v.length===1?' competência':' competências')+' no quadro, das quais '+v.filter(l=>conc.includes(l)).length+' concluídas no mês'+(k=>k?' e '+k+' sem data de conclusão':'')(v.filter(l=>l.fim==null).length)+'. Contam como concluídas e ficam fora de horas, tempo médio, lead time e revisão.'):'')(X.filter(l=>l.semCron))];
   if(U.dup.size){const D=[...U.dup].filter(([k])=>k.startsWith('T')===F.teste);if(D.length)out.push(h('div',{class:'msg err'},h('b',{},D.length===1?'1 competência com cartão repetido':D.length+' competências com cartão repetido'),D.map(([k,s])=>h('div',{},k.replace(/^T/,'').replaceAll('|',', ')+': '+s.size+' cartões. Só um entra nos indicadores, o que tem mais tempo registrado. Confira qual deve permanecer.'))))}
   const g=h('div',{class:'grid'});
   g.append(h('section',{class:'wide'},h('h2',{},'Situação por responsável'),h('div',{class:'muted'},'Distribuição da carteira. Não é comparação de desempenho individual.'),h('div',{class:'scroll'},tabela(['Responsável','Empresas trabalhadas','Concluídas: corrente','Concluídas: passivo','Pendentes: corrente','Pendentes: passivo','Mais antiga'],[...grupo(X,l=>l.resp)].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([r,v])=>{const c=v.filter(l=>conc.includes(l)),p=v.filter(l=>l.est!=='F'&&compOk(l.comp));return[r,emp(v.filter(noMes)),qc(c,'CORRENTE'),qc(c,'PASSIVO'),q(p,'CORRENTE'),q(p,'PASSIVO'),velha(p)]}),[1,2,3,4,5,6]))));
@@ -823,13 +832,13 @@ async function telaPainel(){
 async function telaFicha(){
  const t=window.TrelloPowerUp.iframe(REST),app=document.getElementById('app');app.id='cartao';
  const pintar=async()=>{
-  const[c,cs]=await Promise.all([t.card('id','name','labels','attachments'),t.cards('id','name','labels','due')]),n=agora(),i=lerCartao(c),g=Hist.de(c.attachments),d0=await lerD(t),L=[];
+  const[c,cs]=await Promise.all([t.card('id','name','labels','attachments'),t.cards('id','name','desc','labels','due','dueComplete','idList')]),n=agora(),i=lerCartao(c),g=Hist.de(c.attachments),d0=await lerD(t),L=[];let ls=new Map();try{ls=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){}
   for(const o of g.m.values())L.push({...paraLinha(c,copiar(o.d),n),ant:o.n});if(d0.i!=null)L.push(paraLinha(c,d0,n));
-  for(const x of cs){const y=lerCartao(x);if(y.chave&&y.teste===i.teste&&numC(y.cod)===numC(i.cod))L.push(paraLinha(x,await lerD(t,x.id),n))}
+  for(const x of cs){const y=lerCartao(x);if(y.chave&&y.teste===i.teste&&numC(y.cod)===numC(i.cod)){const dx=await lerD(t,x.id);L.push(dx.i==null?semRegistro(x,ls.get(x.idList),n):paraLinha(x,dx,n))}}
   const U=Hib.unir(L),R=U.L.sort((a,b)=>compKey(b.comp).localeCompare(compKey(a.comp))),pe=R.filter(l=>l.est!=='F'),q=k=>pe.filter(l=>(z=>k==='PASSIVO'?z==='PASSIVO':z!=='PASSIVO')(Hib.situacao(l.comp,n,l.due))).length,S={A:'Em andamento',P:'Pausado',I:'Impedido',F:'Finalizado',N:'Não iniciado'};
   app.replaceChildren(h('div',{class:'trio num'},[['Finalizadas',R.length-pe.length],['Pendentes: corrente',q('CORRENTE')],['Pendentes: passivo',q('PASSIVO')],['Tempo total',hm(soma(R.map(l=>tot(l))))]].map(x=>h('span',{class:'muted'},x[0],h('b',{},x[1])))),
    U.dup.size?h('div',{class:'msg err'},'Há competência com cartão repetido: '+[...U.dup.keys()].map(k=>k.split('|')[1]).join(', ')+'.'):'',g.ruins?h('div',{class:'msg err'},'Há anexo de histórico ilegível. Não exclua: recupere a partir do backup.'):'',
-   R.length?h('div',{class:'scroll',style:'max-height:320px'},tabela(['Competência','Tipo','Situação','Tempo','Reaberturas','Onde está'],R.map(l=>[l.comp,nomeDe(SITS,l.est==='F'?Hib.naConclusao(l)[1]:Hib.situacao(l.comp,n,l.due)),S[l.est],hm(tot(l)),l.reab,l.ant?'Histórico da ficha':l.id===c.id?'Neste cartão':h('button',{onclick:()=>t.showCard(l.id)},'Abrir cartão')]),[3,4])):h('p',{class:'muted'},'Nenhuma competência desta empresa no quadro.'));
+   R.length?h('div',{class:'scroll',style:'max-height:320px'},tabela(['Competência','Tipo','Situação','Tempo','Reaberturas','Onde está'],R.map(l=>[l.comp,nomeDe(SITS,l.est==='F'?(Hib.naConclusao(l)||[])[1]:Hib.situacao(l.comp,n,l.due))||'-',l.semCron?(l.fim==null?'Dispensada':'Entregue em '+new Date((l.fim+BASE)*1000).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})):S[l.est],l.semCron?'-':hm(tot(l)),l.semCron?'-':l.reab,l.ant?'Histórico da ficha':l.id===c.id?'Neste cartão':h('button',{onclick:()=>t.showCard(l.id)},'Abrir cartão')]),[3,4])):h('p',{class:'muted'},'Nenhuma competência desta empresa no quadro.'));
   setTimeout(()=>t.sizeTo('#cartao').catch(()=>{}),50)};
  await pintar();t.render(pintar)}
 /* ===== Página aberta pelo anexo: só leitura ===== */
