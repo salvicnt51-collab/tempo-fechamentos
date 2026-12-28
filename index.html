@@ -346,8 +346,8 @@ const Hib={
    else if(mesDe(p.comp)>mesDe(hoje))r.futuras.push(p);else if(ab.has(k))r.existem.push(p);else if(fe.has(k))r.arquivados.push(p);else r.criar.push({...p,cod:f[0].i.cod,f:f[0]})}
   return r},
  // uma competência conta uma vez: cartão aberto vence o histórico da ficha; cartão vazio nunca apaga o histórico
- unir(L){const m=new Map(),dup=new Map(),k=l=>l.cod&&compOk(l.comp)?Hib.id(l):l.id+'|'+l.comp,w=l=>(l.imp?0:l.ant?1:2)*1e12+soma(l.trab.map(x=>x.s))+(l.trab.length?1:0);
-  for(const l of L){const c=k(l),u=m.get(c);if(u&&!u.imp&&!u.ant&&!l.imp&&!l.ant&&u.id!==l.id)(dup.get(c)||dup.set(c,new Set([u.id])).get(c)).add(l.id);if(!u||w(l)>w(u))m.set(c,l)}
+ unir(L){const m=new Map(),dup=new Map(),k=l=>l.cod&&compOk(l.comp)?Hib.id(l):l.id+'|'+l.comp,w=l=>(l.imp||l.arqv?0:l.ant?1:2)*1e12+soma(l.trab.map(x=>x.s))+(l.trab.length?1:0);
+  for(const l of L){const c=k(l),u=m.get(c);if(u&&!u.imp&&!u.ant&&!u.arqv&&!l.imp&&!l.ant&&!l.arqv&&u.id!==l.id)(dup.get(c)||dup.set(c,new Set([u.id])).get(c)).add(l.id);if(!u||w(l)>w(u))m.set(c,l)}
   return{L:[...m.values()],dup}},
  // cartões de competência em aberto cujo responsável difere do da ficha
  transferir(cs,fechados){const F=Hib.fichas(cs),out=[];for(const c of cs){const i=lerCartao(c);if(!i.chave||fechados.has(c.id))continue;const f=F.get((i.teste?'T':'')+numC(i.cod));if(!f||f.length!==1||f[0].i.resp==='Não informado'||f[0].i.resp===i.resp)continue;
@@ -570,6 +570,25 @@ function entregue(c,lista){
  if(!c.dueComplete||!/^Concluído/i.test(lista||'')||!lerCartao(c).chave)return null;const m=ENTREGA.exec(c.desc||'');if(!m)return null;if(m[4])return{fim:null};
  const t=Date.UTC(+m[3],m[2]-1,+m[1],15),x=new Date(t);return x.getUTCDate()===+m[1]&&x.getUTCMonth()===m[2]-1&&t/1000-BASE<=agora()+43200?{fim:t/1000-BASE}:null}
 function semRegistro(c,lista,t){const l=paraLinha(c,Core.novo(),t),e=entregue(c,lista);return e?{...l,est:'F',semCron:1,fim:e.fim,venc:null}:l}
+// entregues cujo cartão foi arquivado: a biblioteca só mostra cartões abertos, por isso a ficha da empresa guarda competência, conclusão e prazo.
+// texto "aaaamm,aaaammdd,aaaammdd" por competência, separado por ponto e vírgula; o cartão aberto da mesma competência sempre prevalece
+const ENT='entregues',Ent={
+ dia:x=>{const m=/^(\d\d)\/(\d\d)\/(20\d\d)$/.exec(x||''),t=m&&new Date(Date.UTC(+m[3],m[2]-1,+m[1],15));return t&&t.getUTCDate()===+m[1]&&t.getUTCMonth()===m[2]-1?m[3]+m[2]+m[1]:null},
+ seg:y=>Date.UTC(+y.slice(0,4),y.slice(4,6)-1,+y.slice(6,8),15)/1000-BASE,
+ ler:x=>new Map(String(x||'').split(';').map(l=>/^(20\d\d)(0[1-9]|1[0-2]),(\d{8}),(\d{8})?$/.exec(l)).filter(Boolean).map(m=>[m[2]+'/'+m[1],{fim:m[3],due:m[4]||''}])),
+ texto:m=>[...m].map(([k,v])=>k.slice(3)+k.slice(0,2)+','+v.fim+','+v.due).sort().join(';'),
+ linhas:(c,x,t)=>{const b=paraLinha(c,Core.novo(),t),i=lerCartao(c);return[...Ent.ler(x)].map(([k,v])=>({...b,id:c.id+'|'+k,chave:Hib.chave(i.cod,k),tipo:'BALANCETE',comp:k,est:'F',semCron:1,arqv:1,fim:Ent.seg(v.fim),due:v.due?Ent.seg(v.due):null,venc:null}))},
+ // confere a lista "código;MM/AAAA;conclusão;prazo" (ou "código;MM/AAAA;excluir") sem gravar nada
+ plano(tx,cs,atual,teste){const F=Hib.fichas(cs),ab=new Set(cs.map(lerCartao).filter(i=>i.chave).map(i=>Hib.id(i))),r={novos:[],iguais:[],mudam:[],excluir:[],abertos:[],semFicha:[],suspensas:[],invalidas:[]},v=new Map(),m=new Map();
+  for(const l of tx.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)){const[cod,comp,fim,due]=l.split(';').map(x=>x.trim()),ex=/^excluir$/i.test(fim||''),df=ex?'':Ent.dia(fim),dd=due?Ent.dia(due):'';
+   if(!/^\d+$/.test(cod)||!compOk(comp||'')||df===null||dd===null||!ex&&Ent.seg(df)>agora()+43200){r.invalidas.push(l);continue}
+   const k=(teste?'T':'')+numC(cod)+'|'+comp,sig=df+','+dd;if(v.has(k)){if(v.get(k)!==sig)r.invalidas.push(l+' (repetida com outra data)');continue}v.set(k,sig);
+   const f=F.get((teste?'T':'')+numC(cod));if(!f||f.length!==1){r.semFicha.push(l);continue}if(f[0].i.suspenso){r.suspensas.push(l);continue}
+   const id=f[0].c.id;if(!m.has(id))m.set(id,Ent.ler(atual.get(id)));const M=m.get(id),a=M.get(comp);
+   if(ex){if(a){M.delete(comp);r.excluir.push(l)}else r.iguais.push(l);continue}
+   if(ab.has(k)){r.abertos.push(l);continue}
+   if(a&&a.fim===df&&a.due===dd)r.iguais.push(l);else{(a?r.mudam:r.novos).push(l);M.set(comp,{fim:df,due:dd})}}
+  r.gravar=[...m].map(([id,M])=>[id,Ent.texto(M)]).filter(([id,x])=>x!==Ent.texto(Ent.ler(atual.get(id))));r.grandes=r.gravar.filter(x=>x[1].length>3600).map(x=>x[0]);return r}};
 function paraLinha0(c,d,t){normalizar(d);const i=lerCartao(c),U=k=>(d.u[k]||[])[1]||'';return{id:c.id,chave:i.chave,tipo:i.tipo,cod:i.cod,emp:(i.cod?i.cod+' ':'')+i.empresa,comp:d.c||i.comp||'Sem competência',reg:i.regime,resp:d.f!=null&&((d.st||[]).slice(-1)[0]||[])[3]||i.resp,teste:i.teste,susp:i.suspenso,est:Core.estado(d),
  trab:Core.trab(d,t).map(x=>({q:U(x.u),e:x.e,s:x.s,i:x.i,...(x.org?{org:x.org,af:x.af}:{}),...(x.pa?{pa:x.pa}:{}),...(x.j?{j:x.j,por:U(x.por)}:x.ab?{ab:1}:x.n>1?{n:x.n}:{})})),
  esp:[...d.w.map(x=>({m:x[0],a:x[1],cat:catDe(x[0],x[1]),i:x[2],s:x[3],por:U(x[4]),j:x[5]||'',e:x[6]||'',pv:x[7]||'',pt:x[8]||'',rp:U(x[9])})),...d.wa.map(x=>({m:x[0],a:x[1],cat:catDe(x[0],x[1]),i:x[2],s:Math.max(0,t-x[2]),por:U(x[3]),j:x[4]||'',e:x[5]||'',ab:1}))],
@@ -581,13 +600,14 @@ const aprTx=L=>{const a=L.map(aprova).filter(Boolean),k=a.filter(x=>x.ok).length
 async function telaPainel(){
  const t=window.TrelloPowerUp.iframe(REST),app=document.getElementById('app');app.id='painel';
  app.replaceChildren(h('p',{},'Lendo os registros dos cartões…'));
- let cartoes=[],listas=new Map(),lidos=0,pend=[],mod={h:false},token=false,linhas=[],parados=[],falhas=0,importadas=[],crus=[],quadro=new Map(),faltam=[],doBackup=null,colado='',aba='geral',lim=LIMITES,coord=false;const F={emp:'',comp:'',resp:'',reg:'',et:'',mo:'',sit:'F',teste:false},R={corte:'',emp:''};
+ let cartoes=[],listas=new Map(),lidos=0,pend=[],mod={h:false},token=false,linhas=[],parados=[],falhas=0,importadas=[],crus=[],quadro=new Map(),guard=new Map(),faltam=[],doBackup=null,colado='',aba='geral',lim=LIMITES,coord=false;const F={emp:'',comp:'',resp:'',reg:'',et:'',mo:'',sit:'F',teste:false},R={corte:'',emp:''};
  async function ler(){
-  const cs=await t.cards('id','name','desc','labels','due','dueComplete','attachments','url','idList'),n=agora();cartoes=cs;const qs=cs.filter(c=>!ehApoio(c));try{listas=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){listas=new Map()}pend=[];mod=await lerModelo(t);if(Api.ligada())try{token=!!await Api.token(t)}catch(e){token=false}faltam=[];linhas=[];parados=[];crus=[];quadro=new Map();falhas=0;lim=await lerLim(t);
+  const cs=await t.cards('id','name','desc','labels','due','dueComplete','attachments','url','idList'),n=agora();cartoes=cs;const qs=cs.filter(c=>!ehApoio(c));try{listas=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){listas=new Map()}pend=[];mod=await lerModelo(t);if(Api.ligada())try{token=!!await Api.token(t)}catch(e){token=false}faltam=[];linhas=[];parados=[];crus=[];quadro=new Map();guard=new Map();falhas=0;lim=await lerLim(t);
   coord=await ehAdmin(t,(await t.member('id')).id);
-  for(let i=0;i<qs.length;i+=20)await Promise.all(qs.slice(i,i+20).map(async c=>{try{const d=await t.get(c.id,'shared',K),tem=!!(d&&d.v&&d.i!=null);quadro.set(c.id,{nome:c.name,tem});const g=Hist.de(c.attachments),atual=tem?d.c||lerCartao(c).comp:'';
+  for(let i=0;i<qs.length;i+=60)await Promise.all(qs.slice(i,i+60).map(async c=>{try{const tudo=await t.get(c.id,'shared')||{},d=tudo[K],li=lerCartao(c),tem=!!(d&&d.v&&d.i!=null);quadro.set(c.id,{nome:c.name,tem});const g=Hist.de(c.attachments),atual=tem?d.c||lerCartao(c).comp:'';
    for(const[k,o]of g.m)if(k!==atual){crus.push({id:c.id,nome:c.name,ant:o.n,d:JSON.parse(JSON.stringify(o.d))});linhas.push({...paraLinha(c,o.d,n),venc:null,ant:o.n})}
    const some=((d&&d.h)||[]).map(x=>x[0]).filter(k=>k!==atual&&!g.m.has(k));if(some.length||g.ruins)faltam.push(c.name+(some.length?' ('+some.join(', ')+')':' (anexo ilegível)'));
+   if(tudo[ENT]&&li.cod&&!li.chave&&!li.modelo){guard.set(c.id,tudo[ENT]);pend.push(...Ent.linhas(c,tudo[ENT],n))}
    if(tem){crus.push({id:c.id,nome:c.name,d:JSON.parse(JSON.stringify(d))});linhas.push(paraLinha(c,d,n))}else{if(lerCartao(c).chave)pend.push(semRegistro(c,listas.get(c.idList),n));if(c.due&&!c.dueComplete&&!lerCartao(c).modelo)parados.push(paraLinha(c,Core.novo(),n))}}catch(e){falhas++}}));
  }
  const todas=()=>Hib.unir([...importadas.map(l=>({...l,imp:1})),...linhas]).L.filter(l=>!l.susp).map(l=>{if(!l.imp)return l;const{imp,...x}=l;return x});
@@ -638,6 +658,16 @@ async function telaPainel(){
    lin.length?h('div',{class:'scroll'},tabela([...ks.map(k=>COL[k][0]),'Fechamentos','Impedimentos','Em aberto','Tempo de espera','Retrabalho','% de retrabalho','Reaberturas','Espera fora da contabilidade','Motivo mais frequente','Principal causa de retrabalho'],lin.map(([k,m])=>[...k,m.n,m.imp,m.ab,hm(m.esp),hm(m.ret),m.p==null?'-':pct(m.p),m.reab,hm(m.fora),m.mo,m.og]),[0,1,2,3,4,5,6,7].map(i=>i+ks.length))):h('p',{class:'muted'},'Sem registros para este filtro.'))}
  // texto do mês para o cartão do quadro de gestão: só dados reais, agregados e sem observações
  let mes06='';
+ const br=y=>y?y.slice(6,8)+'/'+y.slice(4,6)+'/'+y.slice(0,4):'',listaEnt=()=>[...guard].flatMap(([id,x])=>{const c=cartoes.find(c=>c.id===id);return[...Ent.ler(x)].map(([k,v])=>[lerCartao(c).cod,k,br(v.fim),br(v.due)].join(';'))});
+ const N={tx:'',pl:null,ocup:''};
+ function blocoEnt(){
+  const tx=h('textarea',{rows:4,'aria-label':'Lista de entregues arquivados',placeholder:'999;12/2025;20/01/2026;25/01/2026'});tx.value=N.tx;tx.addEventListener('input',()=>{N.tx=tx.value;N.pl=null});const p=N.pl,q=[...guard.values()].reduce((a,x)=>a+Ent.ler(x).size,0);
+  const conf=()=>{N.tx=tx.value;N.pl=Ent.plano(N.tx,cartoes,guard,F.teste);pintar()},grava=async()=>{if(N.ocup)return;N.ocup='1';let ok=0;const ruim=[];pintar();
+   for(const[id,x]of p.gravar){try{const a=await t.get(id,'shared',ENT)||'';if(a!==(guard.get(id)||''))throw 0;if(x)await t.set(id,'shared',ENT,x);else await t.remove(id,'shared',ENT);if((await t.get(id,'shared',ENT)||'')!==x)throw 0;ok++}catch(e){ruim.push((cartoes.find(c=>c.id===id)||{}).name||id)}const e=document.getElementById('andaEnt');if(e)e.textContent=ok+' de '+p.gravar.length+' fichas gravadas'}
+   N.ocup='';N.pl=null;if(!ruim.length)N.tx='';await ler();feito=ok+(ok===1?' ficha gravada':' fichas gravadas')+' e conferidas.';if(ruim.length)aviso='Não confirmadas: '+ruim.join('; ')+'. Confira a lista e grave de novo.';pintar()};
+  return h('div',{class:'garg'},h('h2',{},'Entregues com cartão arquivado'),h('div',{class:'muted'},'O painel não enxerga cartões arquivados. Registre aqui os que devem contar como concluídos, um por linha: código;competência;data de conclusão;prazo técnico. Para retirar: código;competência;excluir. Registradas hoje: '+q+'.'),tx,
+   h('div',{class:'acts'},h('button',{disabled:!!N.ocup,onclick:conf},'Conferir lista'),p&&p.gravar.length&&!p.grandes.length?h('button',{class:'pri',disabled:!!N.ocup,onclick:grava},'Gravar em '+p.gravar.length+(p.gravar.length===1?' ficha':' fichas')):null),h('div',{class:'muted',id:'andaEnt',role:'status'},''),
+   p?h('div',{},tabela(['Resultado da conferência','Quantidade','Itens'],[['A registrar',p.novos],['Data ou prazo a corrigir',p.mudam],['A retirar',p.excluir],['Já registradas',p.iguais],['Com cartão aberto, não precisam de registro',p.abertos],['Empresas suspensas, excluídas',p.suspensas],['Sem ficha única no quadro',p.semFicha],['Linhas inválidas',p.invalidas]].map(([a,L])=>[a,L.length,L.slice(0,6).join(', ')+(L.length>6?'…':'')]),[1]),p.grandes.length?h('div',{class:'msg err'},'Há ficha com competências demais para guardar. Nada será gravado.'):null):null)}
  function quadro06(){
   const R=todas().filter(l=>!l.teste&&compOk(l.comp)),cs=[...new Set(R.map(l=>l.comp))].sort(porComp);
   if(!cs.length)return h('div',{class:'garg'},h('h2',{},'Resumo mensal para o quadro de gestão'),h('p',{class:'muted'},'Ainda não há fechamento real com registros. Cartões de teste não entram neste resumo.'));
@@ -743,10 +773,10 @@ async function telaPainel(){
   const vazio=x=>{const q=quadro.get(x.id);return q&&!q.tem&&!x.ant?1:0};
   const volta=!doBackup?null:!doBackup.reg.length?h('p',{class:'muted'},'Este backup é de uma versão anterior: serve para consulta no painel, mas não devolve registros aos cartões.'):h('div',{class:'garg'},h('h2',{},'Registros do backup de '+dhm(doBackup.quando)),h('div',{class:'muted'},'A restauração devolve os registros ao mesmo cartão, só se ele estiver vazio. Nada é sobrescrito.'),h('div',{class:'scroll'},tabela(['Cartão','Competência','Trabalhado','Restauração'],[...doBackup.reg].sort((a,b)=>vazio(b)-vazio(a)).map(x=>[x.nome,x.d.c||'',Core.valido(x.d)?hm(Core.total(normalizar(JSON.parse(JSON.stringify(x.d))),doBackup.quando)):'-',sit(x)]),[2])));
   return[h('p',{},'O painel lê os cartões abertos do quadro, com a competência atual e as anteriores guardadas em cada cartão. Baixe o backup todo mês e antes de arquivar cartões; para comparar períodos antigos, carregue o backup.'),
-   h('div',{class:'acts',style:'margin-bottom:12px'},h('button',{class:'pri',onclick:()=>{baixar('backup_tempos_'+dia+'.json','application/json',JSON.stringify({tipo:'tempo-fechamentos',gerado:new Date().toISOString(),linhas:todas(),registros:crus}));if(mod.h&&coord)t.set('board','shared','backup',agora()).catch(()=>{})}},'Baixar backup'),h('button',{onclick:csv},'Exportar para Excel (CSV)'),h('button',{onclick:resumo},'Exportar resumo por fechamento (CSV)')),
+   h('div',{class:'acts',style:'margin-bottom:12px'},h('button',{class:'pri',onclick:()=>{baixar('backup_tempos_'+dia+'.json','application/json',JSON.stringify({tipo:'tempo-fechamentos',gerado:new Date().toISOString(),linhas:todas(),registros:crus,entregues:listaEnt()}));if(mod.h&&coord)t.set('board','shared','backup',agora()).catch(()=>{})}},'Baixar backup'),h('button',{onclick:csv},'Exportar para Excel (CSV)'),h('button',{onclick:resumo},'Exportar resumo por fechamento (CSV)')),
    h('div',{class:'msg'},'O Excel segue os filtros acima: '+qt(L.length)+' na exportação'+(fora?' e '+qt(fora)+' fora.'+(F.sit==='F'?' Para incluir os que estão em aberto, escolha "Todos" em Situação.':''):'.')+(F.et||F.mo?' Com filtro de etapa ou motivo, só os registros correspondentes entram no arquivo detalhado.':'')+' O backup leva todos, sem filtro. No arquivo detalhado, impedimentos simultâneos aparecem em linhas separadas; use o resumo para o total de espera.'),
    h('label',{style:'max-width:360px;margin-bottom:14px'},'Carregar backup',arq),
-   h('details',{style:'margin-bottom:14px'},h('summary',{},'Colar o conteúdo do backup'),cola,h('button',{onclick:()=>{colado=cola.value;abrir(colado)}},'Carregar conteúdo colado')),volta,quadro06(),
+   h('details',{style:'margin-bottom:14px'},h('summary',{},'Colar o conteúdo do backup'),cola,h('button',{onclick:()=>{colado=cola.value;abrir(colado)}},'Carregar conteúdo colado')),volta,quadro06(),coord&&mod.h?blocoEnt():'',
    h('div',{class:'scroll'},tabela(['Empresa','Competência','Regime','Responsável','Situação','Trabalhado','Espera','Lead time','Reaberturas','Ajustes'],[...L].sort((a,b)=>porComp(b.comp,a.comp)||a.emp.localeCompare(b.emp,'pt-BR',{numeric:true})).map(l=>[l.emp,l.comp,l.reg,l.resp,SIT[l.est],hm(tot(l)),hm(esperaDe(l.esp)),dias(l.lead),l.reab,l.ajustes]),[5,6,7,8,9]))]}
  /* aba Carteira e passivo */
  const P={mes:'',tipo:'mensal',comp:'',lista:'',plano:null,msg:'',bk:false,ocup:''};
@@ -760,7 +790,7 @@ async function telaPainel(){
   const out=[h('p',{},'Empresas e competências são contadas separadamente. Uma empresa com cinco competências concluídas conta como uma empresa e cinco competências. Esta aba ignora os filtros de etapa, motivo e situação.'),h('div',{class:'row',style:'max-width:220px'},h('label',{},'Mês de trabalho',mi)),
    h('div',{class:'kpis num'},[['Empresas trabalhadas',emp(tr)],['Competências trabalhadas',tr.length],['Competências concluídas',conc.length],['Pendentes: corrente',q(pe,'CORRENTE')],['Pendentes: passivo',q(pe,'PASSIVO')],['Reabertas em aberto',pe.filter(l=>l.reab).length],['Pendente mais antiga',velha(pe)]].map(x=>h('div',{},h('span',{class:'muted'},x[0]),h('b',{},x[1])))),
    h('p',{class:'muted'},'Trabalhadas: com tempo registrado no mês. Concluídas: pela data da primeira conclusão, com a situação daquele dia; reabrir não conta de novo. Pendentes: posição de hoje, inclusive as não iniciadas. Passivo: não concluída até o último dia do mês seguinte à competência.'),
-   (v=>v.length?h('p',{class:'muted'},'Entregues sem uso do cronômetro: '+v.length+(v.length===1?' competência':' competências')+' no quadro, das quais '+v.filter(l=>conc.includes(l)).length+' concluídas no mês'+(k=>k?' e '+k+' sem data de conclusão':'')(v.filter(l=>l.fim==null).length)+'. Contam como concluídas e ficam fora de horas, tempo médio, lead time e revisão.'):'')(X.filter(l=>l.semCron))];
+   (v=>v.length?h('p',{class:'muted'},'Entregues sem uso do cronômetro: '+v.length+(v.length===1?' competência':' competências')+' no quadro, das quais '+v.filter(l=>conc.includes(l)).length+' concluídas no mês'+(k=>k?' e '+k+' sem data de conclusão':'')(v.filter(l=>l.fim==null).length)+(k=>k?'. Com cartão arquivado: '+k:'')(v.filter(l=>l.arqv).length)+'. Contam como concluídas e ficam fora de horas, tempo médio, lead time e revisão.'):'')(X.filter(l=>l.semCron))];
   if(U.dup.size){const D=[...U.dup].filter(([k])=>k.startsWith('T')===F.teste);if(D.length)out.push(h('div',{class:'msg err'},h('b',{},D.length===1?'1 competência com cartão repetido':D.length+' competências com cartão repetido'),D.map(([k,s])=>h('div',{},k.replace(/^T/,'').replaceAll('|',', ')+': '+s.size+' cartões. Só um entra nos indicadores, o que tem mais tempo registrado. Confira qual deve permanecer.'))))}
   const g=h('div',{class:'grid'});
   g.append(h('section',{class:'wide'},h('h2',{},'Situação por responsável'),h('div',{class:'muted'},'Distribuição da carteira. Não é comparação de desempenho individual.'),h('div',{class:'scroll'},tabela(['Responsável','Empresas trabalhadas','Concluídas: corrente','Concluídas: passivo','Pendentes: corrente','Pendentes: passivo','Mais antiga'],[...grupo(X,l=>l.resp)].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([r,v])=>{const c=v.filter(l=>conc.includes(l)),p=v.filter(l=>l.est!=='F'&&compOk(l.comp));return[r,emp(v.filter(noMes)),qc(c,'CORRENTE'),qc(c,'PASSIVO'),q(p,'CORRENTE'),q(p,'PASSIVO'),velha(p)]}),[1,2,3,4,5,6]))));
@@ -832,13 +862,13 @@ async function telaPainel(){
 async function telaFicha(){
  const t=window.TrelloPowerUp.iframe(REST),app=document.getElementById('app');app.id='cartao';
  const pintar=async()=>{
-  const[c,cs]=await Promise.all([t.card('id','name','labels','attachments'),t.cards('id','name','desc','labels','due','dueComplete','idList')]),n=agora(),i=lerCartao(c),g=Hist.de(c.attachments),d0=await lerD(t),L=[];let ls=new Map();try{ls=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){}
+  const[c,cs]=await Promise.all([t.card('id','name','labels','attachments'),t.cards('id','name','desc','labels','due','dueComplete','idList')]),n=agora(),i=lerCartao(c),g=Hist.de(c.attachments),tudo=await t.get('card','shared')||{},d0=tudo[K]&&tudo[K].v?normalizar(tudo[K]):Core.novo(),L=[];if(tudo[ENT])L.push(...Ent.linhas(c,tudo[ENT],n));let ls=new Map();try{ls=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){}
   for(const o of g.m.values())L.push({...paraLinha(c,copiar(o.d),n),ant:o.n});if(d0.i!=null)L.push(paraLinha(c,d0,n));
   for(const x of cs){const y=lerCartao(x);if(y.chave&&y.teste===i.teste&&numC(y.cod)===numC(i.cod)){const dx=await lerD(t,x.id);L.push(dx.i==null?semRegistro(x,ls.get(x.idList),n):paraLinha(x,dx,n))}}
   const U=Hib.unir(L),R=U.L.sort((a,b)=>compKey(b.comp).localeCompare(compKey(a.comp))),pe=R.filter(l=>l.est!=='F'),q=k=>pe.filter(l=>(z=>k==='PASSIVO'?z==='PASSIVO':z!=='PASSIVO')(Hib.situacao(l.comp,n,l.due))).length,S={A:'Em andamento',P:'Pausado',I:'Impedido',F:'Finalizado',N:'Não iniciado'};
   app.replaceChildren(h('div',{class:'trio num'},[['Finalizadas',R.length-pe.length],['Pendentes: corrente',q('CORRENTE')],['Pendentes: passivo',q('PASSIVO')],['Tempo total',hm(soma(R.map(l=>tot(l))))]].map(x=>h('span',{class:'muted'},x[0],h('b',{},x[1])))),
    U.dup.size?h('div',{class:'msg err'},'Há competência com cartão repetido: '+[...U.dup.keys()].map(k=>k.split('|')[1]).join(', ')+'.'):'',g.ruins?h('div',{class:'msg err'},'Há anexo de histórico ilegível. Não exclua: recupere a partir do backup.'):'',
-   R.length?h('div',{class:'scroll',style:'max-height:320px'},tabela(['Competência','Tipo','Situação','Tempo','Reaberturas','Onde está'],R.map(l=>[l.comp,nomeDe(SITS,l.est==='F'?(Hib.naConclusao(l)||[])[1]:Hib.situacao(l.comp,n,l.due))||'-',l.semCron?(l.fim==null?'Dispensada':'Entregue em '+new Date((l.fim+BASE)*1000).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})):S[l.est],l.semCron?'-':hm(tot(l)),l.semCron?'-':l.reab,l.ant?'Histórico da ficha':l.id===c.id?'Neste cartão':h('button',{onclick:()=>t.showCard(l.id)},'Abrir cartão')]),[3,4])):h('p',{class:'muted'},'Nenhuma competência desta empresa no quadro.'));
+   R.length?h('div',{class:'scroll',style:'max-height:320px'},tabela(['Competência','Tipo','Situação','Tempo','Reaberturas','Onde está'],R.map(l=>[l.comp,nomeDe(SITS,l.est==='F'?(Hib.naConclusao(l)||[])[1]:Hib.situacao(l.comp,n,l.due))||'-',l.semCron?(l.fim==null?'Dispensada':'Entregue em '+new Date((l.fim+BASE)*1000).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})):S[l.est],l.semCron?'-':hm(tot(l)),l.semCron?'-':l.reab,l.arqv?'Cartão arquivado':l.ant?'Histórico da ficha':l.id===c.id?'Neste cartão':h('button',{onclick:()=>t.showCard(l.id)},'Abrir cartão')]),[3,4])):h('p',{class:'muted'},'Nenhuma competência desta empresa no quadro.'));
   setTimeout(()=>t.sizeTo('#cartao').catch(()=>{}),50)};
  await pintar();t.render(pintar)}
 /* ===== Página aberta pelo anexo: só leitura ===== */
@@ -849,7 +879,7 @@ function telaHistorico(){
   h('div',{class:'kpis num'},[['Situação',d.f!=null?'Finalizado':'Não finalizado'],['Trabalhado',hm(Core.total(d,o.q))],['Em espera',hm(Core.espera(d,o.q))],['Lead time',dias(Core.lead(d,o.q))],['Impedimentos',d.w.length+d.wa.length],['Reaberturas',d.r.length]].map(x=>h('div',{},h('span',{class:'muted'},x[0]),h('b',{},x[1])))),
   h('div',{class:'scroll'},tabela(['Data','Colaborador','Etapa ou evento','Tempo','Registro'],linhasHist(d).map(x=>[dhm(x[0]),...x.slice(1)]),[3])))}
 /* ===== Entrada ===== */
-window.TempoApp={Hib,Ficha,Api,ORIGEM_INT,Core,Hist,aprova,catDe,essencia,normalizar,uniao,paraLinha,lerCartao,E,M,ETAPAS,MOTIVOS,BASE};
+window.TempoApp={Hib,Ficha,Api,ORIGEM_INT,Core,Hist,aprova,catDe,essencia,normalizar,uniao,paraLinha,lerCartao,Ent,E,M,ETAPAS,MOTIVOS,BASE};
 if(location.search==='?v=historico')telaHistorico();
 else if(window.TrelloPowerUp){const v=new URLSearchParams(location.search).get('v')||window.TEMPO_VISTA;if(v==='cartao')telaCartao();else if(v==='ficha')telaFicha();else if(v==='painel')telaPainel();else conector()}
 </script>
