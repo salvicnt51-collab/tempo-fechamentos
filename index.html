@@ -248,12 +248,14 @@ const Core={
    d.s=[...m.values()];}
   if(JSON.stringify(d).length>LIMITE_DADOS)throw Error('O cartão atingiu o limite de registros do Trello. Exporte o histórico no painel antes de continuar.');}
 };
+// cartões de consulta (MANUAL |) e de solicitações (SOL |) não são fechamentos: sem cronômetro e fora de todos os números
+const APOIO=/^\s*(MANUAL|SOL)\s*\|/i,ehApoio=c=>APOIO.test(c.name||'');
 function lerCartao(c){
  const p=c.name.replace(/^\s*(TESTE|PILOTO)\s*\|/i,'').split('|').map(x=>x.trim()),lb=(c.labels||[]).map(l=>l.name||'');
  const kx=/^(\d+)-(20\d\d)-(0[1-9]|1[0-2])$/.exec(p[0]),cod=kx?kx[1]:/^\d+$/.test(p[0])?p[0]:'';
  const m=/(?:^|\D)((?:0[1-9]|1[0-2])\/20\d\d)(?!\d)/.exec(c.name);
  const resp=lb.find(x=>/^RESP \|/.test(x));
- return{cod,empresa:cod?(p[1]||p[0]):p.find(x=>!/^(TESTE|PILOTO|MODELO)/i.test(x))||c.name,chave:kx?p[0]:'',tipo:kx?(p[3]||'BALANCETE').toUpperCase():'',comp:kx?kx[3]+'/'+kx[2]:m?m[1]:'',regime:REGIMES.find(r=>lb.includes(r))||'Não informado',resp:resp?resp.split('|')[1].trim():'Não informado',suspenso:lb.includes(SUSPENSO),teste:/^\s*(TESTE|PILOTO)\s*(\||$)/i.test(c.name),modelo:/^MODELO/i.test(c.name)};
+ return{cod,empresa:cod?(p[1]||p[0]):p.find(x=>!/^(TESTE|PILOTO|MODELO)/i.test(x))||c.name,chave:kx?p[0]:'',tipo:kx?(p[3]||'BALANCETE').toUpperCase():'',comp:kx?kx[3]+'/'+kx[2]:m?m[1]:'',regime:REGIMES.find(r=>lb.includes(r))||'Não informado',resp:resp?resp.split('|')[1].trim():'Não informado',suspenso:lb.includes(SUSPENSO),teste:/^\s*(TESTE|PILOTO)\s*(\||$)/i.test(c.name),modelo:/^MODELO/i.test(c.name)||ehApoio(c)};
 }
 
 /* ===== Acesso ao Trello ===== */
@@ -573,9 +575,9 @@ async function telaPainel(){
  app.replaceChildren(h('p',{},'Lendo os registros dos cartões…'));
  let cartoes=[],listas=new Map(),lidos=0,pend=[],mod={h:false},token=false,linhas=[],parados=[],falhas=0,importadas=[],crus=[],quadro=new Map(),faltam=[],doBackup=null,colado='',aba='geral',lim=LIMITES,coord=false;const F={emp:'',comp:'',resp:'',reg:'',et:'',mo:'',sit:'F',teste:false},R={corte:'',emp:''};
  async function ler(){
-  const cs=await t.cards('id','name','labels','due','dueComplete','attachments','url','idList'),n=agora();cartoes=cs;try{listas=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){listas=new Map()}pend=[];mod=await lerModelo(t);if(Api.ligada())try{token=!!await Api.token(t)}catch(e){token=false}faltam=[];linhas=[];parados=[];crus=[];quadro=new Map();falhas=0;lim=await lerLim(t);
+  const cs=await t.cards('id','name','labels','due','dueComplete','attachments','url','idList'),n=agora();cartoes=cs;const qs=cs.filter(c=>!ehApoio(c));try{listas=new Map((await t.lists('id','name')).map(l=>[l.id,l.name]))}catch(e){listas=new Map()}pend=[];mod=await lerModelo(t);if(Api.ligada())try{token=!!await Api.token(t)}catch(e){token=false}faltam=[];linhas=[];parados=[];crus=[];quadro=new Map();falhas=0;lim=await lerLim(t);
   coord=await ehAdmin(t,(await t.member('id')).id);
-  for(let i=0;i<cs.length;i+=20)await Promise.all(cs.slice(i,i+20).map(async c=>{try{const d=await t.get(c.id,'shared',K),tem=!!(d&&d.v&&d.i!=null);quadro.set(c.id,{nome:c.name,tem});const g=Hist.de(c.attachments),atual=tem?d.c||lerCartao(c).comp:'';
+  for(let i=0;i<qs.length;i+=20)await Promise.all(qs.slice(i,i+20).map(async c=>{try{const d=await t.get(c.id,'shared',K),tem=!!(d&&d.v&&d.i!=null);quadro.set(c.id,{nome:c.name,tem});const g=Hist.de(c.attachments),atual=tem?d.c||lerCartao(c).comp:'';
    for(const[k,o]of g.m)if(k!==atual){crus.push({id:c.id,nome:c.name,ant:o.n,d:JSON.parse(JSON.stringify(o.d))});linhas.push({...paraLinha(c,o.d,n),venc:null,ant:o.n})}
    const some=((d&&d.h)||[]).map(x=>x[0]).filter(k=>k!==atual&&!g.m.has(k));if(some.length||g.ruins)faltam.push(c.name+(some.length?' ('+some.join(', ')+')':' (anexo ilegível)'));
    if(tem){crus.push({id:c.id,nome:c.name,d:JSON.parse(JSON.stringify(d))});linhas.push(paraLinha(c,d,n))}else{if(lerCartao(c).chave)pend.push(paraLinha(c,Core.novo(),n));if(c.due&&!c.dueComplete&&!lerCartao(c).modelo)parados.push(paraLinha(c,Core.novo(),n))}}catch(e){falhas++}}));
@@ -796,7 +798,7 @@ async function telaPainel(){
   let ped;if(P.tipo==='lista'){ped=P.lista.split(/\n/).map(x=>x.trim()).filter(Boolean).map((x,n)=>{const[a,b,z]=x.split(/[;\t]/).map(y=>y.trim()),comp=b||P.comp.trim(),q=z?/^(\d\d)\/(\d\d)\/(20\d\d)$/.exec(z):null,due=q?new Date(q[3]+'-'+q[2]+'-'+q[1]+'T21:00:00Z'):null;if(!/^\d+$/.test(a)||!compOk(comp)||z&&(!q||isNaN(due)||due.getUTCDate()!==+q[1]))throw Error('Linha '+(n+1)+' inválida: '+x+'. Use código;MM/AAAA.');return{cod:a,comp,...(due?{due:due.toISOString()}:{})}});if(!ped.length)throw Error('Informe ao menos um código.')}
   await ler();const tudo=await Api.todos(t,cartoes),fechados=tudo.filter(c=>c.closed);lidos=tudo.length;
   if(!ped)ped=[...Hib.fichas(cartoes).values()].flat().filter(x=>x.i.teste===F.teste&&!x.i.suspenso&&(P.tipo==='todas'||(x.c.labels||[]).some(l=>l.name==='FECHAMENTO MENSAL'))).map(x=>({cod:x.i.cod,comp:P.comp.trim()}));
-  const r=Hib.plano({cartoes,fechados,pedidos:ped,teste:F.teste,hoje});r.total=cartoes.length+r.criar.length;const mods=cartoes.filter(c=>lerCartao(c).modelo);
+  const r=Hib.plano({cartoes,fechados,pedidos:ped,teste:F.teste,hoje});r.total=cartoes.length+r.criar.length;const mods=cartoes.filter(c=>lerCartao(c).modelo&&!ehApoio(c));
   for(const p of r.criar)p.mod=mods.find(m=>lerCartao(m).regime===p.f.i.regime||m.name.toLowerCase().includes(p.f.i.regime.toLowerCase()));r.semModelo=r.criar.filter(p=>!p.mod);return r}
  async function criar(hoje){
   const pl=await conferir(hoje),lista=(await t.lists('id','name')).find(l=>/^Programado/i.test(l.name));if(!lista)throw Error('A lista Programado não foi encontrada no quadro.');if(pl.total>MAX_ABERTOS)throw Error('A criação passaria do limite de cartões abertos do quadro.');
